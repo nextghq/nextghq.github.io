@@ -1,7 +1,7 @@
 ---
 topic: ai-infra
 title: "Slicing an NVIDIA GPU between tenants who don't trust each other"
-description: "How we divide one NVIDIA GPU's memory and compute between gVisor sandboxes: quotas in the Sentry, a broker in the open kernel driver, and a credit scheduler that a tenant can't game by forking."
+description: "How we divide one NVIDIA GPU's memory and compute between gVisor sandboxes: quotas in the Sentry, host control of the GPU's own scheduler through the open kernel driver, and a credit scheduler that a tenant can't game by forking."
 author: Dan Mihai Dumitriu
 date: 2026-10-14
 tags: [gVisor, GPU, NVIDIA, Kubernetes, multi-tenancy]
@@ -12,7 +12,7 @@ Sharing a GPU between teams only works if each team gets the slice it was promis
 We split NVIDIA GPUs between mutually untrusting containers like this:
 
 - **Memory** is capped in [gVisor](https://gvisor.dev)'s userspace kernel, the Sentry, which sees every allocation.
-- **Compute** is divided by the GPU's own runlist scheduler, which a host process drives through a small broker we added to NVIDIA's open kernel modules.
+- **Compute** is divided by controlling the GPU's own runlist scheduler from the host, through a control path to the GSP firmware that we exposed in NVIDIA's open kernel modules.
 - **The policy** is a per-tenant credit scheduler, so a tenant can't win a bigger share by forking more processes.
 
 It runs on consumer and datacenter parts alike: RTX 5070, RTX A6000, A100 and an 8× B300 node. The code is on the `gpuslicing` branches of our forks of [gVisor](https://github.com/pvnis/gvisor/tree/gpuslicing) and [open-gpu-kernel-modules](https://github.com/pvnis/open-gpu-kernel-modules/tree/gpuslicing).
@@ -48,13 +48,13 @@ Under gVisor, every syscall a container makes, including every ioctl on `/dev/nv
 
 1. **`nvproxy` in the Sentry** enforces memory quotas, because every allocation passes through it.
 2. **`runsc gpu-scheduler`**, one process per node on the host, holds the compute policy: each tenant's weight on each GPU.
-3. **A broker in the open kernel modules** applies that policy to the GPU's firmware scheduler, which only kernel code can control.
+3. **A new control path in the open kernel modules** gives privileged host processes access to the GSP firmware's scheduler controls, which otherwise only the driver itself can use.
 
 The Sentry runs outside the container but executes on that tenant's behalf, so we trust it no more than the tenant. Anything that affects *other* tenants, like taking their work off the GPU, lives in the host scheduler and the driver.
 
 <figure class="diagram">
 <svg viewBox="0 0 720 430" role="img" aria-labelledby="nv-title">
-  <title id="nv-title">A CUDA application in a gVisor sandbox makes ioctls that the Sentry's nvproxy checks and charges against a memory quota before forwarding them to the NVIDIA kernel driver. The application submits compute work by writing to mapped memory and ringing a doorbell, which goes straight to the GPU without any syscall. A host process, runsc gpu-scheduler, reads each tenant's activity and channel-group count from the driver's broker interface and writes timeslices and detach or attach commands, each committed with a runlist restart, to the GPU's firmware scheduler.</title>
+  <title id="nv-title">A CUDA application in a gVisor sandbox makes ioctls that the Sentry's nvproxy checks and charges against a memory quota before forwarding them to the NVIDIA kernel driver. The application submits compute work by writing to mapped memory and ringing a doorbell, which goes straight to the GPU without any syscall. A host process, runsc gpu-scheduler, reads each tenant's activity and channel-group count from the driver's new control interface and writes timeslices and detach or attach commands, each committed with a runlist restart, to the GPU's firmware scheduler.</title>
   <defs><marker id="ah-nv" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="dg-arrow"/></marker></defs>
   <rect class="dg-zone" x="50" y="20" width="310" height="212" rx="8"/>
   <text class="dg-z" x="66" y="40">gvisor sandbox · one tenant</text>
@@ -82,7 +82,7 @@ The Sentry runs outside the container but executes on that tenant's behalf, so w
   <text class="dg-s" x="630" y="178">poll</text>
   <text class="dg-s" x="630" y="194">active, tsgs</text>
   <rect class="dg-box" x="66" y="272" width="634" height="58" rx="6"/>
-  <text class="dg-t" x="383" y="294" text-anchor="middle">NVIDIA open kernel modules + broker hooks</text>
+  <text class="dg-t" x="383" y="294" text-anchor="middle">NVIDIA open kernel modules + GSP control path</text>
   <text class="dg-s" x="383" y="314" text-anchor="middle">/proc/driver/nvidia/gpusched · root only · not visible in any sandbox</text>
   <line class="dg-line" x1="383" y1="330" x2="383" y2="370" marker-end="url(#ah-nv)"/>
   <rect class="dg-box" x="20" y="372" width="680" height="44" rx="6"/>
@@ -110,13 +110,13 @@ Compute can't be metered in the Sentry. Once a CUDA channel is set up, the appli
 
 The obvious workaround is to unmap the command buffer when a tenant's share runs out and catch the page fault on the next write (the approach of [Krypton, USENIX ATC '25](https://www.usenix.org/conference/atc25)). That holds for a simple kernel-launch loop, but cuBLAS and CUDA graph replay, which is where an inference server like vLLM spends most of its time, reuse commands written once and only ring the doorbell. The fault never comes. Two cuBLAS tenants weighted 3 : 1 ran at **706 and 706** matmul/s.
 
-What works is the GPU's own scheduler. Work runs in channel groups (TSGs), and the GSP firmware rotates between them on a **runlist**, giving each a timeslice. That happens below the submission path, so a doorbell can't bypass it. The firmware lets privileged kernel code set a group's timeslice and take it off the runlist or put it back. A container can't make those calls; a trusted host component can.
+What works is controlling the GPU's own scheduler. Work runs in channel groups (TSGs), and the GSP firmware rotates between them on a **runlist**, giving each a timeslice. That rotation happens below the submission path, so a doorbell can't bypass it. The firmware has controls to set a channel group's timeslice and to take it off the runlist or put it back, but only the kernel driver can issue them. We changed NVIDIA's open kernel modules to expose those controls to privileged processes on the host, so the host scheduler can divide the GPU by driving the firmware directly. A container can't reach them.
 
 Two things make the controls take effect. They have to be issued after the channel group is registered with the firmware, from the driver's deferred scheduling path (issued from the group's constructor, they fail with `NV_ERR_OBJECT_NOT_FOUND`). And each change has to be committed with `NVA06F_CTRL_CMD_RESTART_RUNLIST`; without it, the firmware ignores the change. With both, on an A100, detaching one of two running tenants gave the other the whole GPU (710 → 1551 matmul/s), and a 16 : 1 timeslice ratio shifted throughput 14 : 1.
 
-## The broker
+## The control path to the GSP
 
-The broker is a few hooks in the open kernel modules that expose one root-only file:
+The driver change is a few hooks in the open kernel modules that expose the firmware's scheduler controls through one root-only file:
 
 ```text
 # echo poll > /proc/driver/nvidia/gpusched     # refresh activity
@@ -132,11 +132,11 @@ stats cmds_ok 1840 cmds_failed 0 restarts_ok 1840 restarts_teardown 2 restarts_f
 # echo "attach 41907 0000:07:00.0"      > /proc/driver/nvidia/gpusched
 ```
 
-Reading the file reports, per tenant and per GPU, whether its work advanced since the last poll (an activity signal the tenant can't fake) and how many channel groups it holds. `ts` sets a tenant's timeslice; `detach` and `attach` take its channel groups off the runlist or put them back. The driver commits each command with a runlist restart. The broker holds no policy.
+Reading the file reports, per tenant and per GPU, whether its work advanced since the last poll (an activity signal the tenant can't fake) and how many channel groups it holds. `ts` sets a tenant's timeslice; `detach` and `attach` take its channel groups off the runlist or put them back. The driver commits each command with a runlist restart. The interface only carries out commands; all policy lives in the host scheduler.
 
 Tenants are identified by host pid, and gVisor makes that clean: the driver attributes channel groups to the process that opened the device, which for a sandbox is always its Sentry. However many processes a tenant forks, it shows up as **one pid**.
 
-Tenants can't reach the broker. It's root-only in the host's `/proc`, and gVisor's synthetic `/proc` doesn't expose it. We checked that from inside a sandbox, since sandboxed processes often run as root.
+Tenants can't reach this interface. It's root-only in the host's `/proc`, and gVisor's synthetic `/proc` doesn't expose it. We checked that from inside a sandbox, since sandboxed processes often run as root.
 
 ## The policy: credit, not timeslices
 
@@ -199,7 +199,7 @@ Each tenant runs in its own vCluster, with the runtime class forced to gVisor wh
 
 ## Eight B300s
 
-Multi-GPU needed per-GPU everything: the broker routes each command to the GPU that owns the channel group, the scheduler keeps a separate planner per GPU, and broker table slots are freed when a channel group is torn down. The table is also a target: a tenant could fill it with idle contexts so new work goes untracked, which let a weight-25 tenant take **814 TFLOPS** against its weight-75 neighbour's 371. Now a group is recorded before the firmware enables it, a group that can't be recorded is refused, and one tenant can hold at most a quarter of the table. gVisor also gives sandboxes a read-only snapshot of the GPUs' PCI topology, so NVML and NCCL see the NVLink fabric.
+Multi-GPU needed per-GPU everything: the driver routes each command to the GPU that owns the channel group, the scheduler keeps a separate planner per GPU, and slots in the driver's channel-group table are freed when a channel group is torn down. The table is also a target: a tenant could fill it with idle contexts so new work goes untracked, which let a weight-25 tenant take **814 TFLOPS** against its weight-75 neighbour's 371. Now a group is recorded before the firmware enables it, a group that can't be recorded is refused, and one tenant can hold at most a quarter of the table. gVisor also gives sandboxes a read-only snapshot of the GPUs' PCI topology, so NVML and NCCL see the NVLink fabric.
 
 From inside a gVisor sandbox:
 
@@ -228,6 +228,6 @@ From inside a gVisor sandbox:
 
 ## The takeaway
 
-You can't intercept work submitted to a GPU, but you don't need to: the GPU will divide its own time between tenants if trusted code asks it to. Every serious hole we found, from graph replay to forking to a full broker table, was invisible to well-behaved benchmarks and showed up only when someone tried to cheat, so test as if the tenant is lying to you.
+You can't intercept work submitted to a GPU, but you don't need to: the GPU will divide its own time between tenants if trusted code asks it to. Every serious hole we found, from graph replay to forking to a full channel-group table, was invisible to well-behaved benchmarks and showed up only when someone tried to cheat, so test as if the tenant is lying to you.
 
 Details are in [`GPU-ISOLATION.md`](https://github.com/pvnis/gvisor/blob/gpuslicing/GPU-ISOLATION.md) (design), [`DRIVER-CHANGES.md`](https://github.com/pvnis/open-gpu-kernel-modules/blob/gpuslicing/DRIVER-CHANGES.md) (driver) and [`SECURITY-FINDINGS.md`](https://github.com/pvnis/gvisor/blob/gpuslicing/SECURITY-FINDINGS.md) (red team). On AMD, both memory and compute can be divided from the Sentry on a stock driver; that's another post.
