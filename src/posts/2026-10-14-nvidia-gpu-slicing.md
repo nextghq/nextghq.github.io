@@ -7,22 +7,28 @@ date: 2026-10-14
 tags: [gVisor, GPU, NVIDIA, Kubernetes, multi-tenancy]
 ---
 
-A GPU server shared by several teams is only worth sharing if each team gets the slice it was promised, and none of them can take more by misbehaving. That second half is what existing tools mostly don't do. The common answers either need datacenter hardware with fixed partition sizes, give up isolation, or put the thing doing the limiting inside the container it is supposed to limit.
+Sharing a GPU between teams only works if each team gets the slice it was promised and none of them can take more by misbehaving. Most tools handle the first half and not the second: they need datacenter hardware with fixed partitions, give up isolation, or put the limiter inside the container it is meant to limit.
 
-This post describes how we slice NVIDIA GPUs between mutually untrusting containers. Memory quotas are enforced in [gVisor](https://gvisor.dev)'s userspace kernel, the Sentry. Compute shares are enforced by the GPU's own scheduler, driven from the host through a small broker we added to NVIDIA's open kernel modules. The policy is a credit scheduler that a tenant can't game by forking. It runs on consumer and datacenter parts alike: an RTX 5070, an RTX A6000, an A100 and an 8× B300 box. The code is on the `gpuslicing` branches of our forks of [gVisor](https://github.com/pvnis/gvisor/tree/gpuslicing) and of [open-gpu-kernel-modules](https://github.com/pvnis/open-gpu-kernel-modules/tree/gpuslicing).
+We split NVIDIA GPUs between mutually untrusting containers like this:
+
+- **Memory** is capped in [gVisor](https://gvisor.dev)'s userspace kernel, the Sentry, which sees every allocation.
+- **Compute** is divided by the GPU's own runlist scheduler, which a host process drives through a small broker we added to NVIDIA's open kernel modules.
+- **The policy** is a per-tenant credit scheduler, so a tenant can't win a bigger share by forking more processes.
+
+It runs on consumer and datacenter parts alike: RTX 5070, RTX A6000, A100 and an 8× B300 node. The code is on the `gpuslicing` branches of our forks of [gVisor](https://github.com/pvnis/gvisor/tree/gpuslicing) and [open-gpu-kernel-modules](https://github.com/pvnis/open-gpu-kernel-modules/tree/gpuslicing).
 
 <div class="stats">
-  <div class="stat"><b>0</b><span>ioctls during 13,000 CUDA kernel launches, which is why compute is hard</span></div>
-  <div class="stat"><b>0.78 → 2.75</b><span>share ratio for a 3 : 1 request once the low-weight tenant forks, before and after credit scheduling</span></div>
+  <div class="stat"><b>2.75 : 1</b><span>split on a 3 : 1 request, even with the low-weight tenant forking 4×</span></div>
   <div class="stat"><b>99.9 %</b><span>of solo throughput for a lone tenant with the scheduler running</span></div>
-  <div class="stat"><b>696 GB/s</b><span>NCCL all-reduce bus bandwidth across 8 GPUs, inside a gVisor sandbox</span></div>
+  <div class="stat"><b>696 GB/s</b><span>NCCL all-reduce bus bandwidth across 8 B300s, inside a gVisor sandbox</span></div>
+  <div class="stat"><b>0</b><span>syscalls in 13,000 CUDA kernel launches, so compute needs the GPU's own scheduler</span></div>
 </div>
 
-## Nothing inside the container
+## The rule: nothing inside the container
 
-The design follows from one rule: **no limit may depend on anything inside the container.** On a shared GPU the workload is the adversary, and a limit it can reach is a limit it can lift.
+On a shared GPU the workload is the adversary, and a limit it can reach is a limit it can lift. So no limit may depend on anything inside the container.
 
-[HAMi](https://project-hami.io) shows why this matters. Its scheduler is genuinely good: it understands requests like `nvidia.com/gpumem` and `nvidia.com/gpucores` and places pods so they fit on a device. Its enforcement is `libvgpu.so`, preloaded into the container to intercept CUDA calls, and it reads an environment variable, `CUDA_DISABLE_CONTROL`, that switches it off. On a live cluster, the same pod three ways:
+[HAMi](https://project-hami.io) shows why. Its scheduler is good: it understands requests like `nvidia.com/gpumem` and `nvidia.com/gpucores` and places pods so they fit. But it enforces them with `libvgpu.so`, a library preloaded into the container, which turns itself off if the pod sets `CUDA_DISABLE_CONTROL`. The same pod three ways, on a live cluster:
 
 <div class="table-wrap">
 
@@ -34,19 +40,17 @@ The design follows from one rule: **no limit may depend on anything inside the c
 
 </div>
 
-Row two is what a tenant gets by setting one variable. Row three is the same pod with the limit enforced somewhere it can't reach. So we kept HAMi's placement unchanged and rebuilt the enforcement elsewhere.
+Row two is one environment variable. Row three is the limit enforced where the tenant can't reach it. We kept HAMi's placement and moved enforcement out of the container.
 
-## Three pieces, and who trusts whom
+## Architecture
 
-gVisor runs a container against the Sentry, a kernel written in Go that runs in userspace, instead of the host kernel. Every syscall the application makes, including every ioctl on `/dev/nvidiactl`, `/dev/nvidia0` and `/dev/nvidia-uvm`, lands in the Sentry first. Upstream gVisor already proxies these (`nvproxy`), checking each call against an allowlist of driver structures before forwarding it. That boundary is about the *shape* of each call. We added *quantity*.
-
-There are three pieces:
+Under gVisor, every syscall a container makes, including every ioctl on `/dev/nvidiactl`, `/dev/nvidia0` and `/dev/nvidia-uvm`, lands first in the Sentry, a kernel written in Go that runs in userspace. Upstream gVisor already proxies these (`nvproxy`) and checks each one against an allowlist. That controls the *shape* of each call. We added limits on *quantity*, in three pieces:
 
 1. **`nvproxy` in the Sentry** enforces memory quotas, because every allocation passes through it.
-2. **`runsc gpu-scheduler`**, one process per node on the host, holds the compute policy: who has which weight, and on which GPU.
-3. **A broker in the open kernel modules** applies that policy to the GPU's own scheduler. Only kernel code can do that.
+2. **`runsc gpu-scheduler`**, one process per node on the host, holds the compute policy: each tenant's weight on each GPU.
+3. **A broker in the open kernel modules** applies that policy to the GPU's firmware scheduler, which only kernel code can control.
 
-The split is deliberate. The Sentry is outside the container, but it runs that tenant's code paths, so we treat it as no more trusted than the tenant it serves. Anything that can affect *other* tenants, like detaching their work from the GPU, lives in the host scheduler and the driver, never in a Sentry.
+The Sentry runs outside the container but executes on that tenant's behalf, so we trust it no more than the tenant. Anything that affects *other* tenants, like taking their work off the GPU, lives in the host scheduler and the driver.
 
 <figure class="diagram">
 <svg viewBox="0 0 720 430" role="img" aria-labelledby="nv-title">
@@ -89,56 +93,34 @@ The split is deliberate. The Sentry is outside the container, but it runs that t
 
 ## Memory: quotas in the Sentry
 
-GPU memory is allocated through ioctls, so the Sentry can count it. The idea is simple: charge each allocation against the sandbox's quota and refuse the one that would cross it. The details are where the work went.
+GPU memory is allocated through ioctls, so the Sentry can count it. It charges each allocation against the sandbox's quota and refuses the one that would cross it. Four details make that sound:
 
-- **Charge before forwarding.** The charge is taken before the ioctl reaches the driver and returned if the driver refuses. Otherwise two concurrent allocations could both be admitted against the same headroom. A red-team run with four processes racing allocations behind a barrier summed correctly, with no overshoot.
-- **Count aliases once.** `NV_ESC_RM_DUP_OBJECT` creates a second handle to existing memory, so charges are reference counted. They are released from the cascade that frees an object's dependents, the only place that sees all of them.
-- **Unified memory is charged at reservation.** CUDA unified memory is populated by GPU page faults that the host's `nvidia-uvm` module services internally, without any ioctl the Sentry could see. What the Sentry *can* see is the address-space reservation, so that is what it charges, together with device memory. It's a sound bound, but a workload that deliberately oversubscribes pays for what it reserved.
-- **Every allocation class makes an explicit decision.** A class added to the allowlist without an accounting rule fails a test instead of silently going uncharged.
+- **Charge before forwarding.** The charge is taken before the ioctl reaches the driver and returned if the driver refuses, so concurrent allocations can't both spend the same headroom. Four processes racing allocations behind a barrier never overshot.
+- **Count aliases once.** `NV_ESC_RM_DUP_OBJECT` makes a second handle to existing memory, so charges are reference counted.
+- **Charge unified memory at reservation.** Unified memory is populated by GPU page faults the Sentry never sees, so it charges the address-space reservation instead. That's a safe upper bound, but a workload that deliberately oversubscribes pays for everything it reserved.
+- **No uncharged allocation classes.** Adding an allocation class to the allowlist without an accounting rule fails a test.
 
-The Sentry also makes the limit *visible*. It rewrites the sizes the driver reports, so `cuMemGetInfo()`, NVML and `nvidia-smi` inside the sandbox show the quota, not the card. Frameworks size their memory pools from those calls, so an unmodified PyTorch or vLLM fits itself into its slice instead of confidently allocating past it. An over-quota allocation fails with `CUDA_ERROR_OUT_OF_MEMORY`, exactly as on a full GPU.
+The Sentry also rewrites the memory sizes the driver reports, so `cuMemGetInfo()`, NVML and `nvidia-smi` inside the sandbox show the quota rather than the whole card. Frameworks size their memory pools from those calls, so unmodified PyTorch or vLLM fits itself into its slice. An over-quota allocation fails with `CUDA_ERROR_OUT_OF_MEMORY`, as it would on a full GPU.
 
-Multi-GPU pods needed one more step. HAMi's `gpumem` is per device, so a pod with two GPUs at 50000 MiB each should get 50000 MiB on each, not 100000 MiB to spend anywhere. Spending it anywhere would let a pod stack its whole allowance on one GPU, into memory promised to another tenant. So nvproxy attributes every allocation to the device it was made on and enforces a per-device limit as well as the total. On a B300, such a pod sees 50000 MiB on each GPU, fits 45000 MiB on both, and is refused 10000 MiB more on either.
+Quotas are per device as well as in total: a pod with two GPUs at 50000 MiB each can't stack 100000 MiB on one of them and eat into memory promised to another tenant. In red-team runs, every buffer allocated next to a victim holding a secret came back zeroed, and out-of-bounds accesses faulted at the GPU's MMU.
 
-In red-team runs, every buffer a tenant allocated next to a victim holding a secret came back zeroed, and out-of-bounds accesses faulted at the GPU's per-context MMU.
+## Compute: let the GPU divide its own time
 
-## Compute: why the Sentry can't do it
+Compute can't be metered in the Sentry. Once a CUDA channel is set up, the application submits work by writing commands into memory it has already mapped and then writing to a device register, the doorbell. No syscall happens: we counted **13,000 kernel launches and zero ioctls**.
 
-The natural next step is to meter compute at the same boundary. It can't be done. Once a CUDA channel is set up, submitting work doesn't enter the kernel: the application writes commands into a ring buffer in memory it has already mapped, then writes to a mapped device register, the doorbell. We measured **13,000 kernel launches producing zero ioctls**. There's nothing for the Sentry to intercept.
+The obvious workaround is to unmap the command buffer when a tenant's share runs out and catch the page fault on the next write (the approach of [Krypton, USENIX ATC '25](https://www.usenix.org/conference/atc25)). That holds for a simple kernel-launch loop, but cuBLAS and CUDA graph replay, which is where an inference server like vLLM spends most of its time, reuse commands written once and only ring the doorbell. The fault never comes. Two cuBLAS tenants weighted 3 : 1 ran at **706 and 706** matmul/s.
 
-Our first attempt worked around that, following [Krypton (USENIX ATC '25)](https://www.usenix.org/conference/atc25). Submission needs the ring buffer to be *mapped*, so the Sentry revokes its own mapping of the command buffer when a sandbox's share of each period runs out. The next write faults into the Sentry, which holds the task until its share comes round. Against a kernel-launch loop it divided cleanly: 76.2 %, 51.0 % and 25.8 % of the GPU against 75, 50 and 25 % configured.
+What works is the GPU's own scheduler. Work runs in channel groups (TSGs), and the GSP firmware rotates between them on a **runlist**, giving each a timeslice. That happens below the submission path, so a doorbell can't bypass it. The firmware lets privileged kernel code set a group's timeslice and take it off the runlist or put it back. A container can't make those calls; a trusted host component can.
 
-Then we ran cuBLAS. On Volta and later, cuBLAS GEMMs and especially CUDA graph replay, which is how an inference server like vLLM spends most of its time, don't rewrite the command buffer per launch. They replay commands written once and ring the doorbell. The revoked mapping is never touched again, so the fault never arrives. Two cuBLAS tenants weighted 3 : 1 under this gate ran at **706 and 706** matmul/s.
-
-<div class="callout">
-<p class="callout-title">The benchmark shared the mechanism's blind spot</p>
-
-The kernel-launch loop that validated the gate is the one workload shape the gate can bind. The clean 76 / 51 / 26 table measured the exception, not the rule. The fix wasn't cleverness, it was testing with the workloads that would actually run.
-</div>
-
-The gate also had a cost: while it holds a sandbox, the faulting task holds the sandbox's address-space lock, so other threads stall on anything that needs it. A thread doing continuous `mmap` and `munmap` fell to about 20 % of its normal rate under a 25 % cap. The gate is still in the tree, but on a node where the broker is running it stands down (more on why below).
-
-## The GPU already has a scheduler
-
-The GPU divides its own time. Work is organised in channel groups (TSGs), and the GSP firmware runs a **runlist** scheduler that rotates between them, giving each a timeslice. It acts *below* the submission path, so a doorbell can't dodge it. The controls that configure it, setting a channel group's timeslice and removing it from or restoring it to the runlist, are resource-manager calls that need kernel privilege. A container can't issue them. A trusted host component can.
-
-We tried them at kernel privilege with the open driver, and for several days every one appeared to fail. The timeslice control returned `NV_OK`, and a 16 : 1 setting produced 1 : 1. Detaching a running tenant's channels did nothing. The spatial partition controls returned `0x57`, which we read as "not supported." We wrote a careful, detailed conclusion: consumer Blackwell honours none of these, and compute isolation for arbitrary CUDA needs MIG-capable datacenter silicon.
-
-It was three mistakes of our own:
-
-1. **A misread status code.** `0x56` is `NV_ERR_NOT_SUPPORTED`. `0x57` is `NV_ERR_OBJECT_NOT_FOUND`. The firmware hadn't refused the control; it couldn't find the object the control named.
-2. **The wrong call site.** We issued the controls from the constructor of the object they named, before it was registered with the firmware. From the deferred scheduling path, after registration, the identical control returns `NV_OK`.
-3. **A missing commit.** GSP doesn't act on a staged runlist change until the runlist is restarted. `NVA06F_CTRL_CMD_RESTART_RUNLIST` is that commit. Without it, both the timeslice change and the detach looked inert.
-
-Each mistake alone produced a plausible negative that reproduced every time. Together, they turned three software bugs into a confident statement about hardware. With the restart added, the levers work, on the A100 first: detaching one of two running tenants handed the survivor the whole GPU (710 → 1551 matmul/s), reattaching restored the even split, and a 16 : 1 timeslice ratio shifted throughput 14 : 1.
+Two things make the controls take effect. They have to be issued after the channel group is registered with the firmware, from the driver's deferred scheduling path (issued from the group's constructor, they fail with `NV_ERR_OBJECT_NOT_FOUND`). And each change has to be committed with `NVA06F_CTRL_CMD_RESTART_RUNLIST`; without it, the firmware ignores the change. With both, on an A100, detaching one of two running tenants gave the other the whole GPU (710 → 1551 matmul/s), and a 16 : 1 timeslice ratio shifted throughput 14 : 1.
 
 ## The broker
 
-The broker is a small set of hooks in the open kernel modules (in the channel-group and context-share code) that expose one root-only file:
+The broker is a few hooks in the open kernel modules that expose one root-only file:
 
 ```text
-# echo poll > /proc/driver/nvidia/gpusched     # refresh each tenant's GP_PUT
-# cat /proc/driver/nvidia/gpusched             # (example output)
+# echo poll > /proc/driver/nvidia/gpusched     # refresh activity
+# cat /proc/driver/nvidia/gpusched
 pid 41822 active 1 tsgs 3
 dev 0000:07:00.0 pid 41822 active 1 tsgs 3
 pid 41907 active 1 tsgs 12
@@ -150,38 +132,24 @@ stats cmds_ok 1840 cmds_failed 0 restarts_ok 1840 restarts_teardown 2 restarts_f
 # echo "attach 41907 0000:07:00.0"      > /proc/driver/nvidia/gpusched
 ```
 
-`poll` makes the driver re-read each channel's GPFIFO put pointer, and reading the file then reports, per tenant and per GPU, whether any of its channel groups advanced (a doorbell-aware activity signal the tenant can't forge) and how many channel groups it holds. `ts` sets a tenant's timeslice, and `detach` and `attach` remove its channel groups from the runlist or restore them. The driver commits each with `RESTART_RUNLIST`, from an RM work item that holds the GPU locks. The optional PCI address restricts a command to one GPU.
+Reading the file reports, per tenant and per GPU, whether its work advanced since the last poll (an activity signal the tenant can't fake) and how many channel groups it holds. `ts` sets a tenant's timeslice; `detach` and `attach` take its channel groups off the runlist or put them back. The driver commits each command with a runlist restart. The broker holds no policy.
 
-Tenants are identified by host pid, and gVisor makes that unusually clean. The driver attributes a channel group to the process that opened the device, which for a sandbox is always its Sentry. So every process inside one sandbox, however many the tenant forks, shows up as **one pid**. The scheduler never has to guess which processes belong together.
+Tenants are identified by host pid, and gVisor makes that clean: the driver attributes channel groups to the process that opened the device, which for a sandbox is always its Sentry. However many processes a tenant forks, it shows up as **one pid**.
 
-The broker is mechanism only. It holds no policy, and it isn't reachable by tenants: it's root-only in the host's `/proc`, and gVisor's synthetic `/proc` doesn't expose it. We checked from inside a sandbox, because a sandboxed process often runs as root and could otherwise detach its neighbours. A tenant can still issue the unprivileged timeslice control on its own channel groups through nvproxy, which can clamp it, but it can't issue the privileged restart that would make the change take effect.
+Tenants can't reach the broker. It's root-only in the host's `/proc`, and gVisor's synthetic `/proc` doesn't expose it. We checked that from inside a sandbox, since sandboxed processes often run as root.
 
-## The policy: `runsc gpu-scheduler`
+## The policy: credit, not timeslices
 
-The scheduler runs one per node and keeps one planner per GPU. It learns about sandboxes in two ways. When `runsc` starts a GPU sandbox, it connects to the scheduler and hands the open socket to the Sentry, because the Sentry's seccomp filter forbids it to `connect()` to anything. That connection carries the sandbox's weight. Separately, `runsc` announces the sandbox's host pid once the Sentry process exists, which is the first moment the pid is known.
+`runsc gpu-scheduler` runs once per node, with one planner per GPU. When `runsc` starts a GPU sandbox, it registers the sandbox's weight and host pid with the scheduler. The scheduler re-applies its plan every ~2 s, so channel groups a tenant creates later are covered.
 
-Getting from a working mechanism to an automatic one took three more fixes, each hiding the next:
+The simple policy, a timeslice proportional to weight, fails against forking. A timeslice applies per *channel group*, and a tenant can create as many as it likes by forking processes. On an A6000, a tenant granted a quarter of the GPU forked four processes and out-ran a neighbour weighted three times higher: **0.78 : 1** against a requested 1 : 3. Splitting each tenant's timeslice across its groups fixes the ratio but costs **42 %** of throughput in extra context switches.
 
-- **The pid announcement could be lost.** It was a single message with no retry, and the scheduler forgot it if the weight connection dropped. It now retries, and the pid is kept as a property of the sandbox.
-- **The plan has to be re-asserted.** A plan written once, a few seconds into a pod's life, landed before the tenant had created its cuBLAS channel groups, so the real ones appeared later at the driver default. The scheduler now re-asserts the full plan every ~2 s, binding any channel group created since.
-- **The gate has to stand down.** If the Sentry's gate revokes a sandbox's mappings, the sandbox stops submitting, its GPFIFO drains, and the driver reports it idle, which disturbs the division. With the broker running, every sandbox gets a full-period window, so the gate never revokes and the runlist alone does the dividing.
+What works is per-tenant credit accounting, the scheme from the GVM paper ("OS-Level GPU Virtualization", Berkeley/UCLA), in [`pkg/gpusched/credit.go`](https://github.com/pvnis/gvisor/blob/gpuslicing/pkg/gpusched/credit.go):
 
-The first policy that worked set each tenant's timeslice proportional to its weight. On an A100, fully automatic, two cuBLAS pods weighted 3 : 1 divided **1067 : 344 (3.10 : 1)** at the same aggregate throughput as no enforcement. For a day, we thought we were done.
-
-## The packing attack
-
-The red team broke it by forking. A timeslice binds a *channel group*, and a tenant owns as many as it creates: each CUDA context creates several, and a tenant that forks four processes creates four times as many. With the share encoded as a per-group timeslice, a tenant's share tracked (channel groups × timeslice). On an A6000, a tenant granted a quarter of the GPU ran four processes in its own pod and took more than a neighbour weighted three times higher: **0.78 : 1** against the requested 1 : 3. Memory and containment held; the share didn't.
-
-The obvious fix, dividing a tenant's timeslice among its channel groups, restored the ratio but cost **42 %** of aggregate throughput, because smaller timeslices multiply context switches.
-
-The fix that worked is credit accounting per tenant, the scheme described in the GVM paper ("OS-Level GPU Virtualization", Berkeley/UCLA). It is in [`pkg/gpusched/credit.go`](https://github.com/pvnis/gvisor/blob/gpuslicing/pkg/gpusched/credit.go):
-
-- **Every channel group gets the same large quantum**, 4 ms. The quantum only sets how often the GPU switches, not who gets what.
-- **Weight sets how fast a tenant accrues credit.** Each tick, the time a tenant consumed is charged back against its credit.
-- **The charge is by channel-group share**, read from the broker's `tsgs` field. A tenant holding *n* of the *N* attached groups really does take *n/N* of the device, so that's what it's charged. Charging every tenant the same would under-charge exactly the attacker this exists to stop.
-- **A tenant that overdraws is detached, all its groups together**, and reattached when it recovers. Forking can't help: fifteen channel groups drain one credit pool fifteen times faster.
-
-Two details turned out to be load-bearing. A **dead band** is required: detaching at zero credit makes tenants that are getting exactly their share flap on and off every tick. And a **detached tenant still counts as wanting to run**. Once detached, its GPFIFO stops advancing and the driver reports it idle forever, so the scheduler, not the activity signal, has to remember it.
+- **Every channel group gets the same 4 ms quantum.** The quantum only sets how often the GPU switches, not who gets what.
+- **Weight sets how fast a tenant earns credit**, and the time it uses is charged back each tick.
+- **The charge scales with channel-group share.** A tenant holding *n* of *N* attached groups is charged for *n/N* of the device, so forking drains its credit faster rather than buying it more.
+- **A tenant that runs out is detached, all its groups at once**, and reattached when its credit recovers. A dead band stops tenants that are exactly at their share from flapping on and off.
 
 <div class="table-wrap">
 
@@ -196,13 +164,11 @@ Two details turned out to be load-bearing. A **dead band** is required: detachin
 
 </div>
 
-All figures are cuBLAS SGEMM matmul/s, counted as completed work over the run window. The packer keeps a small edge, 31 % of the A6000 and 27 % of the 5070 against a granted 25 %, so this is blunted rather than perfect. The edge moves *inversely* to the attacker's channel-group advantage, which tells us it isn't under-charging. It tracks how much spare capacity the device has, which brings us to cost.
+Figures are cuBLAS SGEMM matmul/s. Forking still buys a small edge, 31 % of the A6000 and 27 % of the 5070 against a granted 25 %, so the attack is blunted rather than eliminated.
 
-The same result held with real tenants. Four tenants, each in its own vCluster on one RTX 5070, three serving vLLM (Qwen2.5-0.5B) under load at weights 100 / 50 / 25 and one adversary: the honest split was 4.25 : 2.12 : 1 against a nominal 4 : 2 : 1, and when the adversary went from one process to four (3 → 12 channel groups), its throughput went from 31 to 27 matmul/s.
+It holds with real workloads too. Four tenants, each in its own vCluster on one RTX 5070: three serving vLLM (Qwen2.5-0.5B) at weights 100 / 50 / 25, plus one adversary. The honest split was 4.25 : 2.12 : 1 against 4 : 2 : 1, and when the adversary went from one process to four, its throughput dropped from 31 to 27 matmul/s.
 
 ## What enforcement costs
-
-Enforcement has no fixed cost. What it can give up is an overlap bonus, which only exists when the GPU has slack.
 
 <div class="table-wrap">
 
@@ -215,30 +181,22 @@ Enforcement has no fixed cost. What it can give up is an overlap bonus, which on
 
 </div>
 
-A lone tenant pays nothing. On the 5070, one cuBLAS stream already saturates the card, so two enforced tenants together get exactly what one gets alone. On the A6000, one stream doesn't saturate it, so two *unenforced* tenants interleave and fill each other's gaps, beating a lone tenant by 20 %. Enforcing a share serialises them and gives that bonus up. We first reported the A6000 figure as 20 % scheduler overhead, which it isn't. Measuring the single-tenant baseline, the run everyone skips, is what told the two apart.
+A lone tenant pays nothing. On the 5070, one cuBLAS stream saturates the card, so two enforced tenants together get exactly what one gets alone. On the A6000, one stream leaves gaps, so two *unenforced* tenants fill each other's gaps and beat a lone tenant by 20 %. Enforcing shares takes turns instead and gives up that bonus. There's no fixed overhead; the only cost is the overlap you lose when the GPU has slack.
 
 ## In Kubernetes
 
-None of this helps in a cluster unless something turns what a pod *asks for* into what `runsc` *enforces*. HAMi's scheduler, device plugin and webhook run unchanged: they place pods and keep the books. Its limiter is no longer preloaded into containers. An in-tree mutating webhook restates each pod's admitted request as Sentry flags: `nvidia.com/gpumem` becomes a memory limit (per device, for multi-GPU pods), and `nvidia.com/gpucores` becomes a scheduler weight.
+HAMi's scheduler, device plugin and webhook still place pods and keep the books, but its limiter is no longer preloaded. Our mutating webhook turns each pod's admitted request into Sentry settings: `nvidia.com/gpumem` becomes a memory limit (per device for multi-GPU pods) and `nvidia.com/gpucores` becomes a scheduler weight. Because tenants write their own pod specs, two properties matter:
 
-Two properties matter when the pod spec is written by the tenant:
+- **Limits can only narrow.** The runtime's configured value is a ceiling that a pod annotation can lower but never raise, and the webhook overwrites any annotation above what the pod requested. A tenant that requested 1024 MiB and annotated itself 40 GiB got 1024 MiB.
+- **Failures close.** The webhook runs with `failurePolicy: Fail`, and a GPU sandbox that can't reach the scheduler doesn't start. Failing open would let a pod run at the whole-device ceiling.
 
-- **Narrow-only.** The value configured on the runtime is a ceiling that a pod annotation can lower but never raise, and the webhook overwrites any self-written annotation above what the pod requested. A tenant who requested 1024 MiB and annotated itself 40 GiB saw 1024 MiB. On the B300, a tenant that asked for the host's runc runtime and annotated 256 GiB at maximum weight ran under gVisor at the 20000 MiB and weight 20 it had requested.
-- **Fail closed.** The webhook runs with `failurePolicy: Fail`, and a GPU sandbox that can't reach the scheduler doesn't start. An unmutated or unscheduled pod would run at the whole-device ceiling, so failing open would be a quota escape.
-
-We run each tenant in its own vCluster, as cluster-admin of a virtual cluster with every control applied on the host side; the runtime class is forced to gVisor whatever the pod asks for. That layer is a separate post.
+Each tenant runs in its own vCluster, with the runtime class forced to gVisor whatever the pod asks for. That layer is a separate post.
 
 ## Eight B300s
 
-The B300 node (eight GPUs on NVSwitch) was where we met multi-GPU, and its bugs were the most instructive in the project, because three of them failed *open*, silently.
+Multi-GPU needed per-GPU everything: the broker routes each command to the GPU that owns the channel group, the scheduler keeps a separate planner per GPU, and broker table slots are freed when a channel group is torn down. The table is also a target: a tenant could fill it with idle contexts so new work goes untracked, which let a weight-25 tenant take **814 TFLOPS** against its weight-75 neighbour's 371. Now a group is recorded before the firmware enables it, a group that can't be recorded is refused, and one tenant can hold at most a quarter of the table. gVisor also gives sandboxes a read-only snapshot of the GPUs' PCI topology, so NVML and NCCL see the NVLink fabric.
 
-- **The broker's table never freed entries.** Every channel group took a slot, and a slot was never released. An 8-GPU NCCL pod takes about 110, so after ten such sandboxes the table was full, new tenants weren't tracked, and a 75 / 25 pair split **645 : 644** with nothing logged.
-- **Every broker command went to one GPU**, whichever had last registered a group. 147 of 168 timeslice calls on an 8-GPU pod failed with `0x57`, and a tenant opening a context on one GPU could take enforcement away from a pair on another.
-- **One credit pool served the whole node**, so sandboxes on different GPUs competed for credit. A weight-25 pod alone on its GPU got 894 TFLOPS instead of ~1330.
-
-All three are fixed: slots are freed at channel-group teardown, each group carries its own GPU, and the scheduler keeps one planner per GPU. That left the obvious follow-up attack: fill the table with idle contexts, and new work goes untracked. A weight-25 tenant took **814 TFLOPS** against its weight-75 neighbour's 371 that way. Now a channel group is recorded before the firmware enables it, a group that can't be recorded is refused once a scheduler is running, and one tenant can hold at most a quarter of the table.
-
-With that in place, from inside a gVisor sandbox:
+From inside a gVisor sandbox:
 
 <div class="table-wrap">
 
@@ -252,24 +210,19 @@ With that in place, from inside a gVisor sandbox:
 
 </div>
 
-`nvidia-smi topo -m` also needed fixing: NVML places each GPU by walking `/sys/bus/pci/devices`, which a sandbox didn't have. gVisor now gives nvproxy sandboxes a read-only snapshot of the GPUs' PCI topology, so NCCL sees the NVLink fabric.
+## Limitations
 
-## What doesn't work yet
+- **Compute shares need our patched driver.** Memory quotas work on a stock driver.
+- **The scheduler is a single point of failure**, by design: if it's down, GPU pods don't start.
+- **Long kernels overshoot.** A GPU can't abandon work already submitted, so a kernel longer than its turn runs to completion and the time is charged back afterwards.
+- **Forking still gains 2 to 6 points** above the granted share.
+- **Memory gaps:** unified memory is charged at reservation, and fabric memory and EGM aren't accounted yet.
+- **Power telemetry leaks:** a sandbox can read the GPU's live power draw, a weak signal of a neighbour's activity.
+- **No checkpoint/restore** of CUDA sandboxes yet.
+- **Each new GPU needs checking.** The runlist path is confirmed on GB205 (RTX 5070), GA102 (RTX A6000), GA100 (A100) and B300.
 
-- **A patched driver.** The broker is host kernel code in our fork of the open modules. Memory quotas work on a stock driver; compute shares don't.
-- **The scheduler is a single point of failure.** It fails closed, on purpose: with it down, GPU pods don't start.
-- **Long kernels overshoot.** A GPU can't be made to abandon work already submitted. A kernel longer than its turn runs to completion, and credit charge-back recovers the time afterwards instead of preventing it.
-- **The packing edge is blunted, not gone**, at 2 to 6 points above the granted share in our measurements.
-- **Spatial partitioning is a ceiling, not concurrency.** The TPC partition control works once issued from the right place (13, 18 and 24 of the 5070's 24 TPCs give 272, 372 and 458 matmul/s), but two tenants on disjoint halves perform the same as two on the same half, because separate contexts still take turns on the engine.
-- **Memory accounting gaps.** Unified memory is charged at reservation, and fabric memory and EGM aren't accounted yet.
-- **Telemetry.** A sandbox can still read the GPU's live power draw, a low-bandwidth signal of a neighbour's activity.
-- **No checkpoint/restore** of a CUDA sandbox: several object types every CUDA context creates don't implement restore in nvproxy.
-- **Each GPU gets measured.** The runlist path is confirmed on GB205 (RTX 5070), GA102 (RTX A6000), GA100 (A100) and the B300. We no longer predict a new die from its class; that is the mistake that cost us the most.
+## The takeaway
 
-## What we'd tell ourselves two months ago
+You can't intercept work submitted to a GPU, but you don't need to: the GPU will divide its own time between tenants if trusted code asks it to. Every serious hole we found, from graph replay to forking to a full broker table, was invisible to well-behaved benchmarks and showed up only when someone tried to cheat, so test as if the tenant is lying to you.
 
-Work submitted to a GPU can't be intercepted, and we treated that as a limit on compute isolation. It's a limit on *interception*. The GPU will divide its own time between tenants if you ask it correctly, and "correctly" was the entire difficulty: the right control, on a live object, followed by the call that makes the firmware act. For several days, three small mistakes about *how to ask* looked exactly like a fact about *what's possible*. What settled it wasn't a better argument. It was reading one status code correctly and moving one call to a later point in the driver.
-
-The other lesson is to test like the tenant is lying to you. Graph replay, process packing and a silently full table were each invisible to a benchmark that behaved itself, and each was found by someone trying to cheat.
-
-The design overview is [`GPU-ISOLATION.md`](https://github.com/pvnis/gvisor/blob/gpuslicing/GPU-ISOLATION.md), the driver side is [`DRIVER-CHANGES.md`](https://github.com/pvnis/open-gpu-kernel-modules/blob/gpuslicing/DRIVER-CHANGES.md), and the red-team record is [`SECURITY-FINDINGS.md`](https://github.com/pvnis/gvisor/blob/gpuslicing/SECURITY-FINDINGS.md). AMD turned out to be a mirror image, with both kinds of division reachable from the Sentry on a stock driver. That's another post.
+Details are in [`GPU-ISOLATION.md`](https://github.com/pvnis/gvisor/blob/gpuslicing/GPU-ISOLATION.md) (design), [`DRIVER-CHANGES.md`](https://github.com/pvnis/open-gpu-kernel-modules/blob/gpuslicing/DRIVER-CHANGES.md) (driver) and [`SECURITY-FINDINGS.md`](https://github.com/pvnis/gvisor/blob/gpuslicing/SECURITY-FINDINGS.md) (red team). On AMD, both memory and compute can be divided from the Sentry on a stock driver; that's another post.
