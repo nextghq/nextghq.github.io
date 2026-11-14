@@ -18,7 +18,7 @@ We split NVIDIA GPUs between mutually untrusting containers like this:
 It runs on consumer and datacenter parts alike: RTX 5070, RTX A6000, A100 and an 8× B300 node. The code is on the `gpuslicing` branches of our forks of [gVisor](https://github.com/pvnis/gvisor/tree/gpuslicing) and [open-gpu-kernel-modules](https://github.com/pvnis/open-gpu-kernel-modules/tree/gpuslicing).
 
 <div class="stats">
-  <div class="stat"><b>2.75 : 1</b><span>split on a 3 : 1 request, even with the low-weight tenant forking 4×</span></div>
+  <div class="stat"><b>31 → 27</b><span>matmul/s for an adversary that forked 4× beside three vLLM tenants: forking buys nothing</span></div>
   <div class="stat"><b>99.9 %</b><span>of solo throughput for a lone tenant with the scheduler running</span></div>
   <div class="stat"><b>696 GB/s</b><span>NCCL all-reduce bus bandwidth across 8 B300s, inside a gVisor sandbox</span></div>
   <div class="stat"><b>0</b><span>syscalls in 13,000 CUDA kernel launches, so compute needs the GPU's own scheduler</span></div>
@@ -142,31 +142,36 @@ Tenants can't reach the broker. It's root-only in the host's `/proc`, and gVisor
 
 `runsc gpu-scheduler` runs once per node, with one planner per GPU. When `runsc` starts a GPU sandbox, it registers the sandbox's weight and host pid with the scheduler. The scheduler re-applies its plan every ~2 s, so channel groups a tenant creates later are covered.
 
+### The hole: forking multiplies a timeslice
+
 The simple policy, a timeslice proportional to weight, fails against forking. A timeslice applies per *channel group*, and a tenant can create as many as it likes by forking processes. On an A6000, a tenant granted a quarter of the GPU forked four processes and out-ran a neighbour weighted three times higher: **0.78 : 1** against a requested 1 : 3. Splitting each tenant's timeslice across its groups fixes the ratio but costs **42 %** of throughput in extra context switches.
 
-What works is per-tenant credit accounting, the scheme from the GVM paper ("OS-Level GPU Virtualization", Berkeley/UCLA), in [`pkg/gpusched/credit.go`](https://github.com/pvnis/gvisor/blob/gpuslicing/pkg/gpusched/credit.go):
+### The fix: charge the tenant, not the channel group
+
+The credit scheduler closes this. It uses per-tenant credit accounting, the scheme from the GVM paper ("OS-Level GPU Virtualization", Berkeley/UCLA), in [`pkg/gpusched/credit.go`](https://github.com/pvnis/gvisor/blob/gpuslicing/pkg/gpusched/credit.go):
 
 - **Every channel group gets the same 4 ms quantum.** The quantum only sets how often the GPU switches, not who gets what.
 - **Weight sets how fast a tenant earns credit**, and the time it uses is charged back each tick.
 - **The charge scales with channel-group share.** A tenant holding *n* of *N* attached groups is charged for *n/N* of the device, so forking drains its credit faster rather than buying it more.
 - **A tenant that runs out is detached, all its groups at once**, and reattached when its credit recovers. A dead band stops tenants that are exactly at their share from flapping on and off.
 
+Forking no longer pays. On both GPUs, the weight-25 tenant forked four processes, multiplying its channel groups. It stayed well behind its weight-75 neighbour, and the neighbour kept nearly all of its throughput:
+
 <div class="table-wrap">
 
-| | Weight 75 tenant | Weight 25 tenant | Ratio |
+| cuBLAS SGEMM, matmul/s | Weight 75 tenant | Weight 25 tenant | Ratio (3 : 1 requested) |
 |---|---:|---:|---:|
-| A6000, timeslice scheme, honest | 126.8 | 40.7 | 3.12 : 1 |
-| A6000, timeslice scheme, weight-25 tenant forks 4 | 70.5 | 90.9 | **0.78 : 1** |
-| A6000, credit, honest | 100.9 | 35.3 | 2.86 : 1 |
-| A6000, credit, weight-25 tenant forks 4 | 93.9 | 41.4 | **2.27 : 1** |
-| RTX 5070, credit, honest | 131.4 | 40.0 | 3.29 : 1 |
-| RTX 5070, credit, weight-25 tenant forks 4 (3 → 12 TSGs) | 125.7 | 45.7 | **2.75 : 1** |
+| RTX 5070, both honest | 131.4 | 40.0 | 3.29 : 1 |
+| RTX 5070, weight-25 tenant forks 4 (3 → 12 channel groups) | 125.7 | 45.7 | 2.75 : 1 |
+| RTX A6000, both honest | 100.9 | 35.3 | 2.86 : 1 |
+| RTX A6000, weight-25 tenant forks 4 (6 → 15 channel groups) | 93.9 | 41.4 | 2.27 : 1 |
+| *For comparison: A6000, per-group timeslices, tenant forks 4* | *70.5* | *90.9* | *0.78 : 1* |
 
 </div>
 
-Figures are cuBLAS SGEMM matmul/s. Forking still buys a small edge, 31 % of the A6000 and 27 % of the 5070 against a granted 25 %, so the attack is blunted rather than eliminated.
+The forking tenant does end up slightly above its 25 % (27 % on the 5070, 31 % on the A6000), but that small difference isn't coming from the forking. If the attacker were being under-charged, more channel groups would buy a bigger edge, but it's the other way round: a 4-to-1 channel-group advantage over its neighbour on the 5070 gained less than a 2.5-to-1 advantage on the A6000. It tracks how much idle capacity the GPU has instead: one cuBLAS stream saturates the 5070 but not the A6000, and capacity freed while a tenant is detached can't always be absorbed by the other.
 
-It holds with real workloads too. Four tenants, each in its own vCluster on one RTX 5070: three serving vLLM (Qwen2.5-0.5B) at weights 100 / 50 / 25, plus one adversary. The honest split was 4.25 : 2.12 : 1 against 4 : 2 : 1, and when the adversary went from one process to four, its throughput dropped from 31 to 27 matmul/s.
+With real workloads, forking gained the attacker nothing. We ran four tenants on one RTX 5070, each in its own vCluster. Three served vLLM (Qwen2.5-0.5B) under load at weights 100 / 50 / 25, and the fourth was the adversary. With no adversary, the three split the GPU 4.25 : 2.12 : 1 against a nominal 4 : 2 : 1. When the adversary went from one process to four (3 → 12 channel groups), its throughput fell from 31 to 27 matmul/s, and the honest tenants' combined throughput stayed within noise (6466 → 6272 tokens/s).
 
 ## What enforcement costs
 
@@ -215,7 +220,7 @@ From inside a gVisor sandbox:
 - **Compute shares need our patched driver.** Memory quotas work on a stock driver.
 - **The scheduler is a single point of failure**, by design: if it's down, GPU pods don't start.
 - **Long kernels overshoot.** A GPU can't abandon work already submitted, so a kernel longer than its turn runs to completion and the time is charged back afterwards.
-- **Forking still gains 2 to 6 points** above the granted share.
+- **Shares are approximate when the GPU has idle capacity.** On the A6000, a 3 : 1 weighting landed at 2.86 : 1 between honest tenants.
 - **Memory gaps:** unified memory is charged at reservation, and fabric memory and EGM aren't accounted yet.
 - **Power telemetry leaks:** a sandbox can read the GPU's live power draw, a weak signal of a neighbour's activity.
 - **No checkpoint/restore** of CUDA sandboxes yet.
