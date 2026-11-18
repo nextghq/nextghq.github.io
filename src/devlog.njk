@@ -1,0 +1,121 @@
+---
+layout: layouts/base.njk
+title: Devlog
+description: "A day-by-day record of what we built across our projects: ISAC on OCUDU, FerriteUE, KrustyCast and multi-tenant GPU Kubernetes."
+permalink: /devlog/
+---
+{%- set v = devlogView -%}
+<section class="intro">
+  <p class="kicker">Developer log</p>
+  <h1>Several projects in parallel, one day at a time.</h1>
+  <p>A record of the engineering work behind our projects, written up from the commits. Each entry is one project on one day.</p>
+</section>
+
+<div class="stats dl-stats">
+  <div class="stat"><b>{{ v.stats.projects }}</b><span>projects in parallel</span></div>
+  <div class="stat"><b>{{ v.stats.activeDays }}</b><span>days with work since {{ v.stats.since | readableDate }}</span></div>
+  <div class="stat"><b>{{ v.stats.commits }}</b><span>commits in that time</span></div>
+</div>
+
+<figure class="dl-chart" aria-labelledby="dl-chart-title">
+  <h2 id="dl-chart-title" class="dl-section-title">Parallel streams</h2>
+  <div class="dl-chart-scroll">
+    <div class="dl-chart-grid" style="--days: {{ v.chart.nDays }}">
+      {%- for row in v.chart.rows %}
+      <div class="dl-row p-{{ row.slug }}">
+        <span class="dl-row-label">{{ row.name }}</span>
+        <div class="dl-cells">
+          {%- for c in row.cells -%}
+          {%- if c.n -%}
+          <a class="dl-cell l{{ c.level }}" href="#{{ c.id }}" title="{{ row.name }}, {{ c.date | readableDate }}: {{ c.n }} commit{% if c.n != 1 %}s{% endif %}"><span class="visually-hidden">{{ row.name }}, {{ c.date | readableDate }}, {{ c.n }} commits</span></a>
+          {%- else -%}
+          <span class="dl-cell"></span>
+          {%- endif -%}
+          {%- endfor -%}
+        </div>
+      </div>
+      {%- endfor %}
+      <div class="dl-row dl-axis" aria-hidden="true">
+        <span class="dl-row-label"></span>
+        <div class="dl-cells">
+          {%- for m in v.chart.months %}<span style="grid-column: {{ m.col }} / span 14">{{ m.label }}</span>{% endfor -%}
+        </div>
+      </div>
+    </div>
+  </div>
+  <figcaption>Each row is a project and each column a day, {{ v.chart.start | readableDate }} to {{ v.chart.end | readableDate }}. Darker cells mean more commits. Select a cell to jump to that day's entry.</figcaption>
+</figure>
+
+<section aria-labelledby="dl-log-title">
+  <h2 id="dl-log-title" class="dl-section-title">The log</h2>
+  <nav class="topic-nav dl-filter" aria-label="Filter by project" hidden>
+    <button type="button" data-project="" aria-pressed="true">All</button>
+    {%- for p in v.projects %}
+    <button type="button" data-project="{{ p.slug }}" aria-pressed="false" class="p-{{ p.slug }}">{{ p.name }}</button>
+    {%- endfor %}
+  </nav>
+
+  <div class="dl-projects">
+    {%- for p in v.projects %}
+    <p class="dl-project-blurb p-{{ p.slug }}" data-project="{{ p.slug }}" hidden>{{ p.blurb }}
+      {%- for r in p.repos %} <a href="{{ r.url }}">{{ r.name }}</a>{% if not loop.last %},{% endif %}{% endfor %}</p>
+    {%- endfor %}
+  </div>
+
+  <ol class="dl-log">
+    {%- for day in v.days %}
+    <li class="dl-day">
+      <h3 class="dl-date"><time datetime="{{ day.date }}">{{ day.date | readableDate }}</time></h3>
+      {%- for e in day.entries %}
+      <article class="dl-entry p-{{ e.project }}" id="{{ e.id }}" data-project="{{ e.project }}">
+        <p class="dl-entry-project">{{ e.projectName }}</p>
+        <h4><a href="#{{ e.id }}">{{ e.title }}</a></h4>
+        <ul>
+          {%- for item in e.items %}
+          <li>{{ item | safe }}</li>
+          {%- endfor %}
+        </ul>
+        <p class="dl-entry-foot">{{ e.commits }} commit{% if e.commits != 1 %}s{% endif %} in
+          {%- for l in e.links %} <a href="{{ l.url }}">{{ l.name }}</a>{% if e.links.length > 1 %} ({{ l.count }}){% endif %}{% if not loop.last %},{% endif %}{% endfor %}</p>
+      </article>
+      {%- endfor %}
+    </li>
+    {%- endfor %}
+  </ol>
+</section>
+
+<script>
+(() => {
+  const nav = document.querySelector(".dl-filter");
+  const buttons = [...nav.querySelectorAll("button")];
+  const entries = [...document.querySelectorAll(".dl-entry")];
+  const blurbs = [...document.querySelectorAll(".dl-project-blurb")];
+  const show = (slug) => {
+    for (const b of buttons) b.setAttribute("aria-pressed", String(b.dataset.project === slug));
+    for (const e of entries) e.hidden = Boolean(slug) && e.dataset.project !== slug;
+    for (const b of blurbs) b.hidden = b.dataset.project !== slug;
+    for (const d of document.querySelectorAll(".dl-day")) d.hidden = !d.querySelector(".dl-entry:not([hidden])");
+  };
+  nav.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button");
+    if (!b) return;
+    show(b.dataset.project);
+    const url = new URL(location.href);
+    if (b.dataset.project) url.searchParams.set("project", b.dataset.project); else url.searchParams.delete("project");
+    url.hash = "";
+    history.replaceState(null, "", url);
+  });
+  // A chart cell always reveals its entry, whatever the filter.
+  document.querySelector(".dl-chart").addEventListener("click", (ev) => {
+    if (ev.target.closest(".dl-cell")) show("");
+  });
+  nav.hidden = false;
+  // On narrow screens the chart scrolls; start at the most recent weeks.
+  const scroller = document.querySelector(".dl-chart-scroll");
+  const toEnd = () => { scroller.scrollLeft = scroller.scrollWidth; };
+  toEnd();
+  addEventListener("load", toEnd);
+  const initial = new URLSearchParams(location.search).get("project");
+  if (initial && buttons.some((b) => b.dataset.project === initial)) show(initial);
+})();
+</script>

@@ -1,0 +1,435 @@
+{
+  "isac": {
+    "2026-11-12": {
+      "total": 29,
+      "repos": {
+        "ocudu": 29
+      }
+    },
+    "2026-11-13": {
+      "total": 16,
+      "repos": {
+        "ocudu": 16
+      }
+    },
+    "2026-11-14": {
+      "total": 14,
+      "repos": {
+        "ocudu": 14
+      }
+    },
+    "2026-11-15": {
+      "total": 7,
+      "repos": {
+        "ocudu": 7
+      }
+    },
+    "2026-11-16": {
+      "total": 5,
+      "repos": {
+        "ocudu": 5
+      }
+    },
+    "2026-11-17": {
+      "total": 21,
+      "repos": {
+        "ocudu": 21
+      }
+    },
+    "2026-11-18": {
+      "total": 13,
+      "repos": {
+        "ocudu": 13
+      }
+    }
+  },
+  "ferrite": {
+    "2026-07-08": {
+      "total": 11,
+      "repos": {
+        "ferrite-ue": 11
+      }
+    },
+    "2026-07-09": {
+      "total": 20,
+      "repos": {
+        "ferrite-ue": 20
+      }
+    },
+    "2026-07-10": {
+      "total": 18,
+      "repos": {
+        "ferrite-ue": 18
+      }
+    },
+    "2026-07-11": {
+      "total": 8,
+      "repos": {
+        "ferrite-ue": 8
+      }
+    },
+    "2026-07-12": {
+      "total": 4,
+      "repos": {
+        "ferrite-ue": 4
+      }
+    },
+    "2026-07-13": {
+      "total": 10,
+      "repos": {
+        "ferrite-ue": 10
+      }
+    },
+    "2026-07-14": {
+      "total": 6,
+      "repos": {
+        "ferrite-ue": 6
+      }
+    },
+    "2026-07-15": {
+      "total": 6,
+      "repos": {
+        "ferrite-ue": 6
+      }
+    },
+    "2026-07-16": {
+      "total": 9,
+      "repos": {
+        "ferrite-ue": 9
+      }
+    },
+    "2026-07-17": {
+      "total": 1,
+      "repos": {
+        "ferrite-ue": 1
+      }
+    },
+    "2026-07-20": {
+      "total": 4,
+      "repos": {
+        "ferrite-ue": 4
+      }
+    },
+    "2026-07-21": {
+      "total": 6,
+      "repos": {
+        "ferrite-ue": 6
+      }
+    },
+    "2026-07-22": {
+      "total": 2,
+      "repos": {
+        "ferrite-ue": 2
+      }
+    },
+    "2026-07-31": {
+      "total": 1,
+      "repos": {
+        "ferrite-ue": 1
+      }
+    },
+    "2026-08-10": {
+      "total": 1,
+      "repos": {
+        "ferrite-ue": 1
+      }
+    },
+    "2026-11-13": {
+      "total": 3,
+      "repos": {
+        "ferrite-ue": 3
+      }
+    },
+    "2026-11-14": {
+      "total": 16,
+      "repos": {
+        "ferrite-ue": 16
+      }
+    },
+    "2026-11-15": {
+      "total": 11,
+      "repos": {
+        "ferrite-ue": 11
+      }
+    },
+    "2026-11-16": {
+      "total": 8,
+      "repos": {
+        "ferrite-ue": 8
+      }
+    },
+    "2026-11-18": {
+      "total": 2,
+      "repos": {
+        "ferrite-ue": 2
+      }
+    }
+  },
+  "krusty": {
+    "2025-02-28": {
+      "total": 3,
+      "repos": {
+        "krustycast": 3
+      }
+    },
+    "2025-03-03": {
+      "total": 2,
+      "repos": {
+        "krustycast": 2
+      }
+    },
+    "2026-11-06": {
+      "total": 1,
+      "repos": {
+        "krustycast": 1
+      }
+    },
+    "2026-11-14": {
+      "total": 35,
+      "repos": {
+        "krustycast": 35
+      }
+    },
+    "2026-11-15": {
+      "total": 11,
+      "repos": {
+        "krustycast": 11
+      }
+    },
+    "2026-11-16": {
+      "total": 14,
+      "repos": {
+        "krustycast": 14
+      }
+    },
+    "2026-11-17": {
+      "total": 9,
+      "repos": {
+        "krustycast": 9
+      }
+    }
+  },
+  "gpu": {
+    "2026-08-04": {
+      "total": 4,
+      "repos": {
+        "gvisor": 4
+      }
+    },
+    "2026-08-05": {
+      "total": 27,
+      "repos": {
+        "gvisor": 27
+      }
+    },
+    "2026-08-06": {
+      "total": 8,
+      "repos": {
+        "gvisor": 8
+      }
+    },
+    "2026-08-07": {
+      "total": 13,
+      "repos": {
+        "gvisor": 13
+      }
+    },
+    "2026-08-10": {
+      "total": 8,
+      "repos": {
+        "gvisor": 8
+      }
+    },
+    "2026-08-11": {
+      "total": 9,
+      "repos": {
+        "gvisor": 9
+      }
+    },
+    "2026-08-12": {
+      "total": 18,
+      "repos": {
+        "gvisor": 18
+      }
+    },
+    "2026-08-17": {
+      "total": 6,
+      "repos": {
+        "vcluster": 1,
+        "gvisor": 2,
+        "nvidia": 3
+      }
+    },
+    "2026-08-18": {
+      "total": 21,
+      "repos": {
+        "gvisor": 17,
+        "nvidia": 4
+      }
+    },
+    "2026-08-19": {
+      "total": 13,
+      "repos": {
+        "gvisor": 13
+      }
+    },
+    "2026-08-20": {
+      "total": 10,
+      "repos": {
+        "gvisor": 10
+      }
+    },
+    "2026-08-21": {
+      "total": 10,
+      "repos": {
+        "gvisor": 5,
+        "nvidia": 5
+      }
+    },
+    "2026-08-22": {
+      "total": 8,
+      "repos": {
+        "gvisor": 7,
+        "nvidia": 1
+      }
+    },
+    "2026-08-24": {
+      "total": 10,
+      "repos": {
+        "vcluster": 1,
+        "gvisor": 7,
+        "nvidia": 2
+      }
+    },
+    "2026-08-25": {
+      "total": 6,
+      "repos": {
+        "vcluster": 2,
+        "gvisor": 4
+      }
+    },
+    "2026-09-28": {
+      "total": 4,
+      "repos": {
+        "vcluster": 2,
+        "gvisor": 2
+      }
+    },
+    "2026-09-29": {
+      "total": 19,
+      "repos": {
+        "vcluster": 5,
+        "gvisor": 8,
+        "nvidia": 6
+      }
+    },
+    "2026-10-07": {
+      "total": 7,
+      "repos": {
+        "vcluster": 5,
+        "gvisor": 2
+      }
+    },
+    "2026-10-08": {
+      "total": 23,
+      "repos": {
+        "vcluster": 21,
+        "gvisor": 2
+      }
+    },
+    "2026-10-09": {
+      "total": 2,
+      "repos": {
+        "vcluster": 2
+      }
+    },
+    "2026-10-13": {
+      "total": 1,
+      "repos": {
+        "vcluster": 1
+      }
+    },
+    "2026-10-14": {
+      "total": 7,
+      "repos": {
+        "vcluster": 6,
+        "gvisor": 1
+      }
+    },
+    "2026-10-16": {
+      "total": 6,
+      "repos": {
+        "vcluster": 4,
+        "gvisor": 1,
+        "amdgpu": 1
+      }
+    },
+    "2026-10-17": {
+      "total": 4,
+      "repos": {
+        "vcluster": 4
+      }
+    },
+    "2026-10-21": {
+      "total": 2,
+      "repos": {
+        "vcluster": 2
+      }
+    },
+    "2026-10-25": {
+      "total": 1,
+      "repos": {
+        "vcluster": 1
+      }
+    },
+    "2026-10-29": {
+      "total": 13,
+      "repos": {
+        "vcluster": 13
+      }
+    },
+    "2026-11-04": {
+      "total": 2,
+      "repos": {
+        "vcluster": 2
+      }
+    },
+    "2026-11-05": {
+      "total": 1,
+      "repos": {
+        "vcluster": 1
+      }
+    },
+    "2026-11-07": {
+      "total": 1,
+      "repos": {
+        "vcluster": 1
+      }
+    },
+    "2026-11-08": {
+      "total": 4,
+      "repos": {
+        "vcluster": 4
+      }
+    },
+    "2026-11-12": {
+      "total": 1,
+      "repos": {
+        "amdgpu": 1
+      }
+    },
+    "2026-11-16": {
+      "total": 4,
+      "repos": {
+        "gvisor": 3,
+        "amdgpu": 1
+      }
+    },
+    "2026-11-17": {
+      "total": 16,
+      "repos": {
+        "vcluster": 16
+      }
+    }
+  }
+}

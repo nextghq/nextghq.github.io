@@ -51,6 +51,20 @@ Posts can use these HTML components inside the Markdown: `<div class="stats">` w
 `<div class="table-wrap">` around wide tables, and `<figure class="diagram">` with
 inline SVG using the `dg-*` classes.
 
+## Devlog
+
+`/devlog/` is a day-by-day log of work across our projects, with an activity chart.
+Each entry is one project on one day.
+
+- Projects (name, blurb, repos) and the entries themselves are in `src/_data/devlog.js`.
+- Commit counts per project per day are in `src/_data/devlogCommits.json`, generated
+  from local clones by `node scripts/devlog-commits.mjs` (repo paths and branches are
+  at the top of the script; override a path with e.g. `DEVLOG_GVISOR=/path`).
+
+To add a day: fetch the repos, run the script, then write an entry for each new
+project-day in `devlog.js`. The build fails if a day with commits has no entry, or an
+entry has no commits, so the two stay in step.
+
 ## One-time setup
 
 In the repository's **Settings → Pages**, set **Source** to **GitHub Actions**.
