@@ -11,40 +11,53 @@ permalink: /devlog/
   <p>A record of the engineering work behind our projects, written up from the commits. Each entry is one project on one day.</p>
 </section>
 
-<div class="stats dl-stats">
-  <div class="stat"><b>{{ v.stats.projects }}</b><span>projects in parallel</span></div>
-  <div class="stat"><b>{{ v.stats.activeDays }}</b><span>days with work since {{ v.stats.since | readableDate }}</span></div>
-  <div class="stat"><b>{{ v.stats.commits }}</b><span>commits in that time</span></div>
-</div>
-
-<figure class="dl-chart" aria-labelledby="dl-chart-title">
-  <h2 id="dl-chart-title" class="dl-section-title">Parallel streams</h2>
-  <div class="dl-chart-scroll">
-    <div class="dl-chart-grid" style="--days: {{ v.chart.nDays }}">
-      {%- for row in v.chart.rows %}
-      <div class="dl-row p-{{ row.slug }}">
-        <span class="dl-row-label">{{ row.name }}</span>
-        <div class="dl-cells">
-          {%- for c in row.cells -%}
-          {%- if c.n -%}
-          <a class="dl-cell l{{ c.level }}" href="#{{ c.id }}" title="{{ row.name }}, {{ c.date | readableDate }}: {{ c.n }} commit{% if c.n != 1 %}s{% endif %}"><span class="visually-hidden">{{ row.name }}, {{ c.date | readableDate }}, {{ c.n }} commits</span></a>
-          {%- else -%}
-          <span class="dl-cell"></span>
-          {%- endif -%}
-          {%- endfor -%}
+{%- set c = v.chart -%}
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="ps-flag" viewBox="0 0 12 12"><path d="M3 11V1.5M3 2h6.5L8 4.25 9.5 6.5H3" fill="currentColor" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+</svg>
+<section class="ps" aria-labelledby="ps-title">
+  <header class="ps-head">
+    <h2 id="ps-title">Parallel streams</h2>
+    <p>{{ c.start | shortDate }} – {{ c.end | shortDate }} · {{ c.summary.projects }} projects · {{ c.summary.parallel }} in parallel on an average active day · {{ c.summary.commits }} commits · {{ c.summary.milestones }} milestones</p>
+  </header>
+  <div class="ps-panel">
+    <div class="ps-scroll" tabindex="0" aria-label="Activity by project and day">
+      <div class="ps-grid" style="--unit: {{ 76 / c.maxTotal }}px">
+        <div class="ps-row ps-weeks">
+          <div class="ps-label"></div>
+          {%- for w in c.weeks %}<div class="ps-week" style="--span: {{ w.span }}">{{ w.label }}</div>{% endfor %}
         </div>
-      </div>
-      {%- endfor %}
-      <div class="dl-row dl-axis" aria-hidden="true">
-        <span class="dl-row-label"></span>
-        <div class="dl-cells">
-          {%- for m in v.chart.months %}<span style="grid-column: {{ m.col }} / span 14">{{ m.label }}</span>{% endfor -%}
+        <div class="ps-row ps-days">
+          <div class="ps-label"><div class="ps-pager" hidden>
+            <button type="button" data-dir="-1" aria-label="Earlier weeks">←<span class="ps-pager-text"> Earlier</span></button><button type="button" data-dir="1" aria-label="Later weeks"><span class="ps-pager-text">Later </span>→</button>
+          </div></div>
+          {%- for col in c.columns %}<div class="ps-col{% if col.weekStart %} wk{% endif %}{% if col.latest %} is-latest{% endif %}"><span>{{ col.dow }}</span><b>{{ col.dnum }}</b></div>{% endfor %}
         </div>
+        <div class="ps-row ps-bars">
+          <div class="ps-label ps-bars-label">Commits per day, by project</div>
+          {%- for col in c.columns %}<div class="ps-col{% if col.weekStart %} wk{% endif %}{% if col.latest %} is-latest{% endif %}">
+            {%- if col.total %}<span class="ps-total">{{ col.total }}</span><span class="ps-stack" title="{{ col.date | readableDate }}:{% for seg in col.segments %} {{ seg.name }} {{ seg.n }}{% if not loop.last %},{% endif %}{% endfor %}">
+            {%- for seg in col.segments %}<i class="p-{{ seg.slug }}" style="--n: {{ seg.n }}"></i>{% endfor %}</span>{% endif -%}
+          </div>{% endfor %}
+        </div>
+        {%- for row in c.rows %}
+        <div class="ps-row ps-project p-{{ row.slug }}">
+          <div class="ps-label">
+            <span class="ps-swatch"></span><span class="ps-name">{{ row.name }}</span>
+            {%- if row.milestones %}<span class="ps-flags" title="{{ row.milestones }} milestones"><svg><use href="#ps-flag"/></svg>{{ row.milestones }}</span>{% endif %}
+            <span class="ps-sum" title="commits">{{ row.total }}</span>
+          </div>
+          {%- for cell in row.cells %}<div class="ps-col{% if cell.weekStart %} wk{% endif %}{% if cell.latest %} is-latest{% endif %}">
+            {%- if cell.n %}<a class="ps-cell l{{ cell.level }}{% if cell.milestone %} ms{% endif %}" href="#{{ cell.id }}" title="{{ row.name }}, {{ cell.date | readableDate }}: {{ cell.title }} ({{ cell.n }} commit{% if cell.n != 1 %}s{% endif %}{% if cell.milestone %}, milestone{% endif %})">{% if cell.milestone %}<svg aria-hidden="true"><use href="#ps-flag"/></svg>{% endif %}<span class="visually-hidden">{{ row.name }}, {{ cell.date | readableDate }}: {{ cell.title }}</span></a>
+            {%- else %}<span class="ps-cell"></span>{% endif -%}
+          </div>{% endfor %}
+        </div>
+        {%- endfor %}
       </div>
     </div>
   </div>
-  <figcaption>Each row is a project and each column a day, {{ v.chart.start | readableDate }} to {{ v.chart.end | readableDate }}. Darker cells mean more commits. Select a cell to jump to that day's entry.</figcaption>
-</figure>
+  <p class="ps-caption">Each row is a project and each column a day. Darker cells mean more commits; a flag marks a milestone. Select a cell to open that day's entry.</p>
+</section>
 
 <section aria-labelledby="dl-log-title">
   <h2 id="dl-log-title" class="dl-section-title">The log</h2>
@@ -68,7 +81,7 @@ permalink: /devlog/
       <h3 class="dl-date"><time datetime="{{ day.date }}">{{ day.date | readableDate }}</time></h3>
       {%- for e in day.entries %}
       <article class="dl-entry p-{{ e.project }}" id="{{ e.id }}" data-project="{{ e.project }}">
-        <p class="dl-entry-project">{{ e.projectName }}</p>
+        <p class="dl-entry-project">{{ e.projectName }}{% if e.milestone %} <span class="dl-ms"><svg aria-hidden="true"><use href="#ps-flag"/></svg>Milestone</span>{% endif %}</p>
         <h4><a href="#{{ e.id }}">{{ e.title }}</a></h4>
         <ul>
           {%- for item in e.items %}
@@ -106,15 +119,28 @@ permalink: /devlog/
     history.replaceState(null, "", url);
   });
   // A chart cell always reveals its entry, whatever the filter.
-  document.querySelector(".dl-chart").addEventListener("click", (ev) => {
-    if (ev.target.closest(".dl-cell")) show("");
+  document.querySelector(".ps").addEventListener("click", (ev) => {
+    if (ev.target.closest("a.ps-cell")) show("");
   });
   nav.hidden = false;
-  // On narrow screens the chart scrolls; start at the most recent weeks.
-  const scroller = document.querySelector(".dl-chart-scroll");
-  const toEnd = () => { scroller.scrollLeft = scroller.scrollWidth; };
+  // The chart opens on the latest weeks; the pager moves it four weeks at a time.
+  const scroller = document.querySelector(".ps-scroll");
+  const pager = document.querySelector(".ps-pager");
+  const [earlier, later] = pager.querySelectorAll("button");
+  const colWidth = () => document.querySelector(".ps-days .ps-col").getBoundingClientRect().width;
+  const update = () => {
+    earlier.disabled = scroller.scrollLeft <= 1;
+    later.disabled = scroller.scrollLeft >= scroller.scrollWidth - scroller.clientWidth - 1;
+  };
+  pager.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button");
+    if (b) scroller.scrollBy({ left: Number(b.dataset.dir) * 28 * colWidth(), behavior: "smooth" });
+  });
+  scroller.addEventListener("scroll", update, { passive: true });
+  const toEnd = () => { scroller.scrollLeft = scroller.scrollWidth; update(); };
   toEnd();
   addEventListener("load", toEnd);
+  pager.hidden = false;
   const initial = new URLSearchParams(location.search).get("project");
   if (initial && buttons.some((b) => b.dataset.project === initial)) show(initial);
 })();

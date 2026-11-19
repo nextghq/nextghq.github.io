@@ -48,6 +48,9 @@ export default function (eleventyConfig) {
       timeZone: "UTC",
     })
   );
+  eleventyConfig.addFilter("shortDate", (date) =>
+    new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
+  );
   eleventyConfig.addFilter("isoDate", (date) =>
     new Date(date).toISOString().slice(0, 10)
   );
