@@ -264,14 +264,6 @@ Each repair changed a measurement from one antenna to all antennas, or from one 
 
 The sensing processor makes range-Doppler maps from the receive taps of the gNB. With these records, the sensing processor can also use the UE as one more receiver. The tap does not delay the real-time path, because the PHY only tries to send each record.
 
-## Over the air
-
-Ferrite has a SoapySDR backend, AGC, uplink power control and timed transmission on the device clock. Ferrite decoded SIB1 over the air in July.
-
-Our current bench uses a LimeSDR XTRX at n78 (3.39 GHz, 15.36 MS/s). On this bench, the receive stream, timed transmission and cell search operate correctly. The RX-to-TX offset was 68 samples in each of six runs.
-
-Ferrite did not attach over the air yet. The cause is on the gNB side. Our OCUDU build has only UHD and ZeroMQ radios, and the bench has no USRP. Our next test is a LimeSDR-Micro with a SoapySDR-to-UHD bridge. When Ferrite attaches, we will run the same tests with `--radio sdr`. The pass condition is a 10-minute ping with less than 1 % loss.
-
 ## Next steps
 
 - **HARQ soft combining for each code block.** At this time, Ferrite cannot recover a large TB with many code blocks if the first transmission is lost. The four-layer runs in the twin show this problem.
@@ -279,7 +271,7 @@ Ferrite did not attach over the air yet. The cause is on the gNB side. Our OCUDU
 - **CSI for each site in the gNB.**
 - **Throughput and CPU usage for each UE.** We did not measure these values yet.
 - **PUSCH frequency hopping, PT-RS, double-symbol DM-RS and UCI-only PUSCH.** OCUDU does not use these functions yet, but other gNBs use them.
-- **Tests over the air,** then all of the lab tests again over the air.
+- **Tests over the air.** Ferrite has a SoapySDR backend, AGC, uplink power control and timed transmission. We will run all of the lab tests again with a real radio, and we will publish the results when we have good data.
 
 The first Ferrite commit was on 8 July, with cell search. On 10 July, Ferrite sent its first ping. On 13 July, it operated in real time with 500 µs slots. In November, we changed Ferrite into a UE with separate layers. On 5 December, Ferrite received four layers in the twin.
 
