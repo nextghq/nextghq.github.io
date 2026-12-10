@@ -1,43 +1,49 @@
 ---
 topic: wireless
-title: "Ferrite: a 5G UE in Rust, written from the specs"
-description: "Ferrite is a clean-room 5G NR standalone UE in Rust. It attaches to an OCUDU gNB on eleven cell configurations, survives a fading channel, and was the UE in our ISAC experiments, where it carried four MIMO layers and doubled as a bistatic sensing receiver."
+title: "Ferrite: a 5G UE in Rust, from the 3GPP specifications"
+description: "Ferrite is a new 5G NR standalone UE in Rust. It attaches to an OCUDU gNB on 11 cell configurations and operates through emulated fading channels. In our ISAC tests, it received four MIMO layers and it was also a bistatic sensing receiver."
 author: Dan Mihai Dumitriu
 date: 2026-12-10
 tags: [Ferrite, 5G NR, UE, Rust, OCUDU, ISAC]
 draft: true
 ---
 
-Most of our wireless work is on the network side: the [OCUDU gNB on an M.2 SDR](/blog/m2sdr-ocudu/), and integrated sensing and communication (ISAC) on top of it. Testing a gNB needs a UE. Phones are closed, and existing software UEs come from the same few code bases as the gNBs they test against, so they tend to share those gNBs' assumptions.
+We test our 5G network software with emulated radio channels. These tests include our work on integrated sensing and communication (ISAC). For these tests, we must have a software UE.
 
-So we wrote our own. **Ferrite** is a 5G NR standalone UE in Rust, written from the 3GPP specifications (TS 38.211–214, 38.321–323, 38.331 and 24.501). It borrows no code from srsRAN, OpenAirInterface or OCUDU. We used those only to check behaviour, and as the gNB to test against. Ferrite does the full attach: cell search, random access, RRC setup, 5G-AKA, NAS and AS security, registration, a PDU session, and then IP traffic through the core in real time.
+The usual open-source software UE is srsUE. srsUE is out of date, and it gets almost no maintenance. Thus, we decided to write a new UE from the start.
 
-Ferrite was the UE in our ISAC experiments. In the ray-traced twin it received four-layer downlink MIMO from a two-site cell, and it can also record the reference signals it receives, so a connected UE doubles as a bistatic radar receiver. The code is Apache-2.0 at [pvnis/ferrite-ue](https://github.com/pvnis/ferrite-ue).
+**Ferrite** is a 5G NR standalone UE in Rust. We wrote it from the 3GPP specifications: TS 38.211–214, TS 38.321–323, TS 38.331 and TS 24.501. Ferrite does not use code from srsRAN, OpenAirInterface or OCUDU. We used these projects only to compare behaviour, and OCUDU is the gNB in our tests.
+
+Ferrite does the full attach procedure. The steps are cell search, random access, RRC setup, 5G-AKA, NAS and AS security, registration and a PDU session. Then Ferrite sends and receives IP traffic through the 5G core in real time.
+
+Ferrite is the UE in our ISAC tests. In the ray-traced twin, it received four-layer downlink MIMO from a cell with two sites. Ferrite can also record the reference signals that it receives. Thus, a connected UE is also a bistatic radar receiver. The code is at [pvnis/ferrite-ue](https://github.com/pvnis/ferrite-ue), with the Apache-2.0 license.
 
 <div class="stats">
-  <div class="stat"><b>11</b><span>cell configurations that attach and pass ping: TDD n78 and n48 (CBRS), FDD n3, 10 and 20 MHz</span></div>
-  <div class="stat"><b>806 / 820</b><span>pings answered across an 88-run matrix of cells × fading channels</span></div>
-  <div class="stat"><b>186 Mbit/s</b><span>four-layer downlink in the ISAC twin, at 3–8 % BLER</span></div>
-  <div class="stat"><b>5 months</b><span>from the first commit to four layers end to end: 77k lines of Rust, 545 passing tests</span></div>
+  <div class="stat"><b>11</b><span>cell configurations that attach and pass the ping test: TDD n78 and n48 (CBRS), FDD n3, 10 MHz and 20 MHz</span></div>
+  <div class="stat"><b>806 / 820</b><span>pings that got a reply, in 88 runs of cells × fading channels</span></div>
+  <div class="stat"><b>186 Mbit/s</b><span>four-layer downlink in the ISAC twin, with 3–8 % BLER</span></div>
+  <div class="stat"><b>5 months</b><span>from the first commit to four layers: 77k lines of Rust and 545 tests that pass</span></div>
 </div>
 
-## The cell is learned, not configured
+## The UE gets the cell configuration from the cell
 
-The rule we set ourselves: nothing about the cell is typed into the UE. Give Ferrite a radio endpoint, a sample rate and a carrier frequency, and it works everything else out over the air:
+We used one rule: you do not give the UE the cell configuration. You give Ferrite only a radio endpoint, a sample rate and a carrier frequency. Ferrite gets all other data from the cell:
 
-- the band and duplex mode, from the ARFCN;
-- the TDD pattern (including a second pattern) and the timing tables, from SIB1;
-- everything dedicated, from the RRC messages: k1/k2 lists, DCI field sizes, PUCCH, SR and CSI resources, CSI-RS, CORESET#1, DRX, bandwidth parts, power control and UCI-on-PUSCH offsets.
+- The band and the duplex mode come from the ARFCN.
+- The TDD pattern, with a second pattern if there is one, and the timing tables come from SIB1.
+- All dedicated settings come from the RRC messages. These include the k1/k2 lists, the DCI field sizes, the PUCCH, SR and CSI resources, CSI-RS, CORESET#1, DRX, bandwidth parts, power control and the UCI-on-PUSCH offsets.
 
-This matters more than it sounds. A UE that reads its configuration from a file passes on the configuration it was written for. A UE that decodes it from the cell is exercised by every new gNB setting, and that is how we found most of the bugs below. Lab cells that differ in one setting found bugs the baseline cell hid. For example, the uplink-heavy and downlink-heavy TDD patterns broke how HARQ acknowledgements are multiplexed onto PUSCH, and an SRS configuration changed a DCI size enough that registration failed.
+This rule is important. A UE that reads its configuration from a file operates correctly only with the configuration that it was written for. A UE that decodes the configuration from the cell must operate correctly with each new gNB setting. Thus, each new setting is a new test.
 
-## How it is built
+We found most of the bugs in this post in this way. Each lab cell changes one setting, and these cells found bugs that the baseline cell did not show. For example, the uplink-heavy and the downlink-heavy TDD patterns showed errors in how Ferrite put HARQ acknowledgements on PUSCH. Also, an SRS configuration changed the size of a DCI, and registration failed.
 
-Ferrite is a workspace of small crates, layered the way the specifications are, and dependencies only point down. The PHY and MAC talk only through FAPI-style messages, so the MAC and RRC never link the DSP code. Nothing above the radio crate knows whether samples arrive over ZeroMQ, from a file or from an SDR.
+## The design
+
+Ferrite is a set of small Rust crates. The crates have the same layers as the specifications, and each layer uses only the layers below it. The PHY and the MAC exchange only FAPI-style messages. Thus, the MAC and the RRC do not link to the DSP code. The layers above the radio crate do not know if the samples come from ZeroMQ, a file or an SDR.
 
 <figure class="diagram">
 <svg viewBox="0 0 720 470" role="img" aria-labelledby="fe-title">
-  <title id="fe-title">The Ferrite UE stack, from NAS, RRC, PDCP and RLC at the top, through MAC, the FAPI message interface, the L1 slot engine and the DSP crate, down to the radio transport. The radio connects either directly to an OCUDU gNB over ZeroMQ, through the ferrite-chanem fading emulator, or through the ray-traced ISAC twin over Open Fronthaul. The gNB connects to the 5G core. A sensing tap in L1 publishes reference-signal records to the ISAC sensing processor.</title>
+  <title id="fe-title">The Ferrite UE stack. NAS, RRC, PDCP and RLC are at the top. Below them are MAC, the FAPI message interface, the L1 slot engine, the DSP crate and the radio transport. The radio connects to an OCUDU gNB in one of three ways: direct ZeroMQ, the ferrite-chanem fading emulator, or the ray-traced ISAC twin on Open Fronthaul. The gNB connects to the 5G core. A sensing tap in L1 sends reference-signal records to the ISAC sensing processor.</title>
   <defs><marker id="ah-fe" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="dg-arrow"/></marker></defs>
   <rect class="dg-zone" x="20" y="20" width="390" height="430" rx="8"/>
   <text class="dg-z" x="36" y="40">ferrite-ue · one process</text>
@@ -66,10 +72,10 @@ Ferrite is a workspace of small crates, layered the way the specifications are, 
   <rect class="dg-box" x="36" y="302" width="358" height="46" rx="6"/>
   <text class="dg-t" x="215" y="322" text-anchor="middle">ferrite-radio</text>
   <text class="dg-s" x="215" y="339" text-anchor="middle">ZeroMQ · file · SoapySDR</text>
-  <text class="dg-s" x="215" y="372" text-anchor="middle">every cell setting is decoded from</text>
-  <text class="dg-s" x="215" y="388" text-anchor="middle">MIB, SIB1 and RRC at run time;</text>
-  <text class="dg-s" x="215" y="404" text-anchor="middle">the UE is given only an endpoint,</text>
-  <text class="dg-s" x="215" y="420" text-anchor="middle">a sample rate and a carrier</text>
+  <text class="dg-s" x="215" y="372" text-anchor="middle">the UE decodes all cell settings</text>
+  <text class="dg-s" x="215" y="388" text-anchor="middle">from MIB, SIB1 and RRC.</text>
+  <text class="dg-s" x="215" y="404" text-anchor="middle">You give it only an endpoint,</text>
+  <text class="dg-s" x="215" y="420" text-anchor="middle">a sample rate and a carrier.</text>
   <line class="dg-line" x1="394" y1="325" x2="450" y2="325" marker-end="url(#ah-fe)" marker-start="url(#ah-fe)"/>
   <text class="dg-s" x="422" y="316" text-anchor="middle">IQ</text>
   <rect class="dg-zone" x="452" y="250" width="250" height="150" rx="8"/>
@@ -82,7 +88,7 @@ Ferrite is a workspace of small crates, layered the way the specifications are, 
   <line class="dg-line" x1="577" y1="250" x2="577" y2="190" marker-end="url(#ah-fe)" marker-start="url(#ah-fe)"/>
   <rect class="dg-box" x="482" y="140" width="190" height="48" rx="6"/>
   <text class="dg-t" x="577" y="161" text-anchor="middle">OCUDU gNB</text>
-  <text class="dg-s" x="577" y="178" text-anchor="middle">unmodified for comms</text>
+  <text class="dg-s" x="577" y="178" text-anchor="middle">no changes for comms</text>
   <line class="dg-line" x1="577" y1="140" x2="577" y2="102" marker-end="url(#ah-fe)" marker-start="url(#ah-fe)"/>
   <rect class="dg-box" x="482" y="52" width="190" height="48" rx="6"/>
   <text class="dg-t" x="577" y="73" text-anchor="middle">5G core</text>
@@ -92,44 +98,60 @@ Ferrite is a workspace of small crates, layered the way the specifications are, 
   <text class="dg-s" x="632" y="435" text-anchor="middle">sensing processor</text>
   <text class="dg-s" x="496" y="446" text-anchor="middle">TRS / CSI-RS taps</text>
 </svg>
-<figcaption>The UE is one process with strictly downward dependencies. The same binary runs against a gNB over a direct ZeroMQ link, through our fading emulator, or inside the ray-traced ISAC twin. The dashed line is the sensing tap, which lets a connected UE serve as a bistatic radar receiver.</figcaption>
+<figcaption>The UE is one process. Each layer uses only the layers below it. The same binary operates with a gNB on a direct ZeroMQ link, through our fading emulator, or in the ray-traced ISAC twin. The dashed line is the sensing tap. With the tap, a connected UE is also a bistatic radar receiver.</figcaption>
 </figure>
 
-The L1 runs a handful of threads around one slot clock:
+The L1 has a small number of threads, and they use one slot clock:
 
-- a **radio** thread buffers samples per receive antenna;
-- the **timeline** thread owns the slot clock. Each slot it tracks timing and frequency, monitors the PDCCH, hands PDSCH jobs off, and runs the whole MAC/RLC/PDCP/RRC/NAS stack synchronously;
-- a **PDSCH worker** does channel estimation, MMSE demapping and LDPC decoding with HARQ soft combining;
-- **tx-build** turns the MAC's uplink requests into samples at absolute sample positions, and a **serve** thread hands them to the radio. Over ZeroMQ that happens in lockstep with the gNB; on an SDR, as timed bursts on the device clock.
+- A **radio** thread keeps a buffer of samples for each receive antenna.
+- The **timeline** thread controls the slot clock. In each slot, it tracks the timing and the frequency, and it monitors the PDCCH. It sends PDSCH jobs to the worker thread. It also runs the full MAC, RLC, PDCP, RRC and NAS stack in the same thread.
+- The **PDSCH worker** thread does the channel estimation, the MMSE demapping and the LDPC decoding. It also does HARQ soft combining.
+- The **tx-build** thread changes the uplink requests from the MAC into samples at exact sample positions. The **serve** thread sends these samples to the radio. With ZeroMQ, the serve thread operates in lockstep with the gNB. With an SDR, it sends timed bursts on the device clock.
 
-At 30 kHz subcarrier spacing a slot is 500 µs, and all of this keeps up in real time.
+At 30 kHz subcarrier spacing, a slot is 500 µs. All of these threads operate in real time.
 
-Two further choices are about trust. Every protocol state machine is declared as a **transition table**: each `(state, event) → state` rule cites the clause it implements, and a move the table doesn't allow is refused and counted, never panicked on. Writing the tables out exposed several bugs on its own. RRC is also driven by randomised inputs that must stay inside its table, and random access has Kani proofs on the real code: one arbitrary input from *any* state that satisfies the random-access invariant preserves that invariant. A Quint model covers how the layers compose. Second, every `lab.sh` run writes a **Wireshark capture** with MAC, RLC, PDCP, RRC and NAS deciphered. Wireshark's own dissectors must find nothing wrong in it, which gives us a check written by someone other than us. Its first capture found uplink MAC control elements in the wrong order.
+We also did two things to make the results easier to trust.
 
-## Test results: the lab matrix
+First, each protocol state machine is a **transition table**. Each rule `(state, event) → state` gives the 3GPP clause that it implements. If an event causes a transition that is not in the table, Ferrite refuses the transition and counts it. Ferrite does not stop. When we wrote the tables, we found and repaired a number of bugs. Random inputs drive the RRC, and these inputs must not cause a transition that is not in the table. The random access procedure has Kani proofs on the real code. One proof shows this: from each state that satisfies the random access invariant, one random input keeps the invariant true. A Quint model checks how the layers operate together.
 
-Each configuration below is a real OCUDU gNB config, run against our 5G core over ZeroMQ with `scripts/lab.sh <id>`. A run passes when the UE completes the attach, every test stage that applies to that cell passes, and pings through the core are answered.
+Second, each run of `lab.sh` writes a **Wireshark capture**. The capture shows MAC, RLC, PDCP, RRC and NAS in plain text. The Wireshark dissectors must not find an error in the capture. Other engineers wrote these dissectors, so they are an independent check. The first capture showed that the uplink MAC control elements were in the wrong sequence.
+
+## Test results: the lab cells
+
+Each configuration below is an OCUDU gNB configuration. Each test runs with our 5G core on ZeroMQ, with the command `scripts/lab.sh <id>`. A run passes when these conditions are true:
+
+- The UE completes the attach procedure.
+- Each test stage that applies to the cell passes.
+- Each ping through the 5G core gets a reply.
 
 <div class="table-wrap">
 
-| Cell | Band | Duplex, SCS | Bandwidth | What it exercises |
+| Cell | Band | Duplex, SCS | Bandwidth | What the cell tests |
 |---|---|---|---|---|
 | T1 | n78 | TDD 30 kHz, 5 ms | 10 MHz | baseline: SRS, SIB2, measurement reports, inactivity release, paging |
 | T2 | n78 | TDD 30 kHz, DDDSU | 10 MHz | 2.5 ms period, PUCCH format 3 |
 | T3 | n78 | TDD 30 kHz | 20 MHz | wide BWP, DFT-s-OFDM uplink |
 | T4 | n78 | TDD 30 kHz | 10 MHz | connected-mode DRX |
-| T5 | n78 | TDD 30 kHz | 10 MHz | 2×2 MIMO, two layers, RI/PMI reports |
-| T6 / T7 | n78 | TDD 30 kHz | 10 MHz | uplink-heavy / downlink-heavy patterns, multi-bit HARQ-ACK |
-| T8 | n78 | TDD 30 kHz | 10 MHz | four gNB antennas into two: 4-port CSI-RS, Type I codebook |
+| T5 | n78 | TDD 30 kHz | 10 MHz | 2×2 MIMO, two layers, RI and PMI reports |
+| T6, T7 | n78 | TDD 30 kHz | 10 MHz | uplink-heavy and downlink-heavy patterns, multi-bit HARQ-ACK |
+| T8 | n78 | TDD 30 kHz | 10 MHz | four gNB antennas to two UE antennas: 4-port CSI-RS, Type I codebook |
 | C1 | n48 (CBRS) | TDD 30 kHz | 10 MHz | uplink symbols in the special slot |
 | C2 | n48 (CBRS) | TDD 30 kHz, two patterns | 20 MHz | `pattern2`, full-width PUCCH |
-| F1 / F2 | n3 | FDD 15 kHz | 10 / 20 MHz | FDD, long PRACH, NEA2/NIA2 ciphering |
+| F1, F2 | n3 | FDD 15 kHz | 10 MHz, 20 MHz | FDD, long PRACH, NEA2 and NIA2 ciphering |
 
 </div>
 
-Beyond attach and ping, the stages cover the procedures a phone does without being asked: release to idle and a service request, paging, RRC re-establishment after an injected radio link failure, T310/N311 radio link monitoring, periodic registration, DRX sleep, and deregistration at exit.
+The test stages also include procedures that a phone does automatically. These are:
 
-Ping and attach times from recent single runs with the emulator off: 1 Hz ICMP to the UPF, every ping answered. These are lab numbers over lockstep ZeroMQ, not radio latency. The 20-ping runs on 22 November came out slower than the 10-ping runs a week earlier, and we haven't yet found out why.
+- release to idle mode, then a service request
+- paging
+- RRC re-establishment after a radio link failure that the test causes
+- radio link monitoring with T310 and N311
+- periodic registration
+- DRX sleep
+- deregistration when the UE stops.
+
+The table below shows ping times from recent single runs, without the emulator. The UE sends one ICMP ping each second to the UPF, and each ping got a reply. These values are for lockstep ZeroMQ in the lab. They are not radio latency. The 20-ping runs on 22 November were slower than the 10-ping runs one week before. We do not know the cause yet.
 
 <div class="table-wrap">
 
@@ -145,39 +167,51 @@ Ping and attach times from recent single runs with the emulator off: 1 Hz ICMP t
 
 </div>
 
-DRX costs latency, as it should: a ping that arrives while the UE sleeps waits for the next on-duration. From process start to a PDU session takes 1.18 s on T1. Of that, 0.55 s is finding the SSB, 0.07 s SIB1, 0.07 s RRC setup, 0.35 s registration and 0.15 s the PDU session. On F1 the whole attach takes 2.08 s, because the FDD search raster is wider and finding the SSB alone takes 1.48 s.
+DRX increases the latency, as we expected. When a ping arrives during DRX sleep, the ping must wait for the next on-duration.
 
-### Through a fading channel
+On T1, the time from the process start to the PDU session is 1.18 s:
 
-A clean ZeroMQ link is kinder than any radio, so we added `ferrite-chanem`. It sits on the ZeroMQ link and applies 3GPP fading (TDL-A/B/C, EPA/EVA/ETU) with Doppler, propagation delay, a UE oscillator error and noise. Eight named scenarios map a UE speed and environment onto each cell's carrier. They range from `ideal` (the emulator in the path with the channel off) to `cell-edge` (TDL-A, 2 ppm, 3 µs, 5 dB SNR).
+- SSB search: 0.55 s
+- SIB1: 0.07 s
+- RRC setup: 0.07 s
+- registration: 0.35 s
+- PDU session: 0.15 s.
 
-The full matrix, every cell × every scenario, 10 pings per run (2026-11-16):
+On F1, the full attach procedure takes 2.08 s. The FDD search raster is wider, thus the SSB search alone takes 1.48 s.
+
+### Tests with a fading channel
+
+A ZeroMQ link has no noise and no fading, so it is easier than a radio link. Thus, we wrote `ferrite-chanem`. This emulator is on the ZeroMQ link between the gNB and the UE. It applies 3GPP fading models (TDL-A/B/C, EPA/EVA/ETU) with Doppler. It also adds a propagation delay, a UE oscillator error and noise.
+
+The emulator has eight named scenarios. Each scenario sets a UE speed and an environment, and the emulator calculates the Doppler for the carrier of the cell. The scenario `ideal` puts the emulator in the path, but it does not change the signal. The scenario `cell-edge` is the most difficult: TDL-A, 2 ppm, 3 µs and 5 dB SNR.
+
+On 16 November, we ran each cell in each scenario, with 10 pings in each run:
 
 <div class="table-wrap">
 
 | | Result |
 |---|---|
 | Runs | 88 (11 cells × 8 scenarios) |
-| Attached and pinged | 82 |
-| Pings answered | **806 / 820** (72 runs 10 / 10) |
-| `ideal` and `static`, every cell | pass, zero downlink TB failures |
+| Runs that attached and sent pings | 82 |
+| Pings that got a reply | **806 / 820** (72 runs with 10 / 10) |
+| `ideal` and `static`, all cells | pass, with zero downlink TB failures |
 
 </div>
 
-The matrix was more useful for what failed than for what passed:
+The failures gave us more data than the passes:
 
 <div class="table-wrap">
 
-| What failed | Cause | Now |
+| Failure | Cause | Status |
 |---|---|---|
-| 6 runs hung after sync | the emulator let the uplink run ahead of the gNB's downlink, and the gNB's single I/O thread blocked on a full buffer | fixed in the emulator: uplink at most 5 ms ahead |
-| 18 drift checks off by 0.2–0.7 ppm (vehicular, dispersive) | the UE's timing loop read the timing wander of fading multipath as clock drift | fixed: all reruns within 0.02 ppm |
-| 2×2 under fading: 33 of 108 TBs lost (indoor) | the receiver trusted antenna 0 and DM-RS port 0 alone, and dropped two-layer PDSCHs whenever that path faded | fixed: **75 / 1** indoor, T8 pedestrian **76 / 0** |
-| 10 runs lost 1–3 pings | cell-edge at 5 dB, and 2×2 fading slowed to 0.17–0.3× real time | open: link margin |
+| 6 runs stopped after sync | The emulator sent the uplink too far before the gNB downlink. The gNB has one I/O thread, and this thread stopped on a full buffer. | Repaired in the emulator: the uplink is now a maximum of 5 ms before the downlink. |
+| 18 drift checks with an error of 0.2–0.7 ppm (vehicular, dispersive) | The UE timing loop read the timing changes from multipath fading as clock drift. | Repaired: in all new runs, the error is less than 0.02 ppm. |
+| 2×2 with fading: 33 of 108 TBs lost (indoor) | The receiver used only antenna 0 and DM-RS port 0. When that path faded, the receiver ignored the two-layer PDSCHs. | Repaired: indoor **75 / 1**, T8 pedestrian **76 / 0**. |
+| 10 runs lost 1–3 pings | cell-edge at 5 dB, and 2×2 fading at 0.17–0.3× real time | Open: link margin. |
 
 </div>
 
-Per-channel detail from the run before the full matrix (2026-11-15: 1 ppm clock error, 500 ns delay, 25 dB SNR both ways):
+The table below shows the results for each channel from the run before the full set (15 November). The settings were 1 ppm clock error, 500 ns delay, and 25 dB SNR in the two directions.
 
 <div class="table-wrap">
 
@@ -191,40 +225,62 @@ Per-channel detail from the run before the full matrix (2026-11-15: 1 ppm clock 
 
 </div>
 
-TDL-C at 300 ns has taps out to 2.6 µs, past the 2.3 µs cyclic prefix at 30 kHz, and the resulting inter-symbol interference shows in the uplink. The UE's clock tracking holds through all of it. With an injected 1 ppm oscillator error, the UE measured +0.99 to +1.03 ppm of drift. Its uplink frequency pre-compensation brought the gNB's measured uplink CFO to a mean of 0 Hz, spread ±4 Hz.
+TDL-C at 300 ns has taps to 2.6 µs. The cyclic prefix at 30 kHz is only 2.3 µs. Thus, the late taps cause inter-symbol interference, and the uplink results show it.
 
-## Ferrite in the ISAC experiments
+The clock tracking of the UE stayed correct in all of these tests. With an oscillator error of 1 ppm, the UE measured a drift of +0.99 to +1.03 ppm. The UE also corrects its uplink frequency before it transmits. With this correction, the mean uplink CFO at the gNB was 0 Hz, with a spread of ±4 Hz.
 
-Our ISAC work puts the gNB, a ray-traced channel (Sionna RT) and the UEs in one **twin**, connected over Open Fronthaul, so sensing and communication can be measured in the same scene. Ferrite is the twin's UE, and it does two jobs there.
+## Ferrite in the ISAC tests
 
-**The communications UE.** The twin's cell has two sites, each a 4T4R radio unit, and Ferrite runs with four receive antennas. That needed more than the lab cells did: rank 3–4 CSI on the Type I codebook, a four-layer MMSE PDSCH receiver, limited-buffer rate matching, TCI states, and a UE capability that advertises the layers. Without that capability, OCUDU schedules a single layer.
+In our ISAC work, the gNB, a ray-traced channel (Sionna RT) and the UEs are in one **twin**. The parts of the twin connect with Open Fronthaul. Thus, we can measure sensing and communication in the same scene. Ferrite is the UE in the twin, and it has two functions there.
+
+**The communication UE.** The cell in the twin has two sites, and each site has a 4T4R radio unit. Ferrite operates with four receive antennas. For this, Ferrite needed more functions than the lab cells needed:
+
+- rank 3–4 CSI on the Type I codebook
+- a four-layer MMSE PDSCH receiver
+- limited-buffer rate matching
+- TCI states
+- a UE capability that tells the gNB how many layers the UE can receive. Without this capability, OCUDU sends only one layer.
 
 <div class="table-wrap">
 
-| Scene (2026-12-05) | Rank | MCS | DL throughput | DL BLER |
+| Scene (5 December) | Rank | MCS | DL throughput | DL BLER |
 |---|---|---|---|---|
-| line of sight, single polarisation | 1 | 26 | ~64 Mbit/s | 0 % |
+| line of sight, one polarisation | 1 | 26 | approximately 64 Mbit/s | 0 % |
 | cross-polarised panels, five metal walls | **4** | 23–24 | **153–186 Mbit/s** | 3–8 % |
 
 </div>
 
-The first scene can't support more than one layer, and the UE said so correctly: its rank search scored spectral efficiencies of 14.9 / 12.1 / 6.7 / 5.1 per RB for ranks 1–4. The cross-polarised scene supports four, and Ferrite received four layers end to end. The UCI it sent arrived bit-identical at the gNB.
+The first scene supports only one layer, and the UE reported this correctly. For ranks 1–4, its rank search calculated spectral efficiencies of 14.9, 12.1, 6.7 and 5.1 per RB. The cross-polarised scene supports four layers, and Ferrite received four layers from end to end. The UCI from Ferrite arrived at the gNB with each bit correct.
 
-The twin found receiver bugs the emulator hadn't. The two sites sit at different distances, so one site's PDSCH arrives a sample or two off the UE's timing. Summed coherently across the band, the DM-RS check then scored it 0.22, below its 0.3 threshold, so every PDSCH from that site was dropped: 65 % NACKs at the gNB. Multipath echoes fooled the CSI noise estimate into reading 8.5 dB SNR on a strong channel. And a cross-polarised SSB that antenna 0 missed caused a radio link failure, because tracking listened on that one antenna. Each fix moved a measurement from one antenna, or one sum across the band, to every antenna, or each RB.
+The twin found receiver bugs that the emulator did not find:
 
-**A bistatic sensing receiver.** A connected UE already demodulates the tracking reference signal (TRS) for its CSI measurements. Ferrite's sensing tap takes those resource elements from every receive antenna, stamps them with the UE's timing steps, CFO correction, AGC gain and position, and publishes them over ZeroMQ, to a recording, or into shared memory. The sensing processor that turns the gNB's own receive taps into range-Doppler maps can then use the UE as one more receiver. The tap is off the real-time path: the PHY only tries to send.
+- The two sites are at different distances from the UE. Thus, the PDSCH from one site arrives one or two samples off the UE timing. The DM-RS check added the PRBs coherently across the band, and it gave this PDSCH a score of 0.22. The threshold is 0.3, so the UE ignored all PDSCHs from that site. The result was 65 % NACKs at the gNB.
+- Multipath echoes caused an incorrect CSI noise estimate. On a strong channel, the estimate was only 8.5 dB SNR.
+- The UE tracked the SSB on antenna 0 only. Antenna 0 did not receive a cross-polarised SSB, and a radio link failure occurred.
+
+Each repair changed a measurement from one antenna to all antennas, or from one sum across the band to one value for each RB.
+
+**A bistatic sensing receiver.** A connected UE demodulates the tracking reference signal (TRS) for its CSI measurements. The Ferrite sensing tap copies these resource elements from each receive antenna. It adds the UE timing steps, the CFO correction, the AGC gain and the UE position. Then it sends these records on ZeroMQ, to a file or to shared memory.
+
+The sensing processor makes range-Doppler maps from the receive taps of the gNB. With these records, the sensing processor can also use the UE as one more receiver. The tap does not delay the real-time path, because the PHY only tries to send each record.
 
 ## Over the air
 
-On the radio side, Ferrite has a SoapySDR backend, AGC, uplink power control, and timed transmission on the device clock. SIB1 decoded over the air back in July. On today's bench, a LimeSDR XTRX at n78 (3.39 GHz, 15.36 MS/s), the receive stream, timed transmission and cell search all run, and the RX-to-TX offset measures 68 samples in each of six runs. Ferrite hasn't attached over the air yet, for a reason on the other side of the link: our OCUDU build has only UHD and ZeroMQ radios, and the bench has no USRP. A LimeSDR-Micro behind a SoapySDR-to-UHD bridge is the next thing to try. Once Ferrite attaches, the same matrix runs with `--radio sdr`, and the bar is a 10-minute ping at under 1 % loss.
+Ferrite has a SoapySDR backend, AGC, uplink power control and timed transmission on the device clock. Ferrite decoded SIB1 over the air in July.
 
-## What's next
+Our current bench uses a LimeSDR XTRX at n78 (3.39 GHz, 15.36 MS/s). On this bench, the receive stream, timed transmission and cell search operate correctly. The RX-to-TX offset was 68 samples in each of six runs.
 
-- **HARQ soft combining per code block.** Large multi-block TBs whose first transmission is lost can't recover today. The twin's four-layer runs show it.
-- Four layers through the core in the lab. A first T9 run (four gNB antennas, four UE receive ports, no core yet) gave 385 four-layer TBs with no failures on a direct link, and 100 TBs, also with none lost, under EPA fading at 20 dB.
-- Per-site CSI in the gNB.
-- Throughput and per-UE CPU in the lab matrix. We haven't measured either yet.
-- PUSCH frequency hopping, PT-RS, double-symbol DM-RS and UCI-only PUSCH. OCUDU doesn't schedule these yet, but other gNBs do.
-- Over the air, then the whole matrix again over the air.
+Ferrite did not attach over the air yet. The cause is on the gNB side. Our OCUDU build has only UHD and ZeroMQ radios, and the bench has no USRP. Our next test is a LimeSDR-Micro with a SoapySDR-to-UHD bridge. When Ferrite attaches, we will run the same tests with `--radio sdr`. The pass condition is a 10-minute ping with less than 1 % loss.
 
-Ferrite started on 8 July with cell search. On 10 July it sent its first ping and on 13 July it kept up with 500 µs slots in real time. It was rebuilt as a layered UE in mid-November, and on 5 December it received four layers in the twin. If you test gNBs, we'd like to hear what it breaks on yours.
+## Next steps
+
+- **HARQ soft combining for each code block.** At this time, Ferrite cannot recover a large TB with many code blocks if the first transmission is lost. The four-layer runs in the twin show this problem.
+- **Four layers through the 5G core in the lab.** In a first T9 run, there were four gNB antennas, four UE receive ports and no 5G core. On a direct link, Ferrite decoded 385 four-layer TBs with no failures. With EPA fading at 20 dB, it decoded 100 TBs with no failures.
+- **CSI for each site in the gNB.**
+- **Throughput and CPU usage for each UE.** We did not measure these values yet.
+- **PUSCH frequency hopping, PT-RS, double-symbol DM-RS and UCI-only PUSCH.** OCUDU does not use these functions yet, but other gNBs use them.
+- **Tests over the air,** then all of the lab tests again over the air.
+
+The first Ferrite commit was on 8 July, with cell search. On 10 July, Ferrite sent its first ping. On 13 July, it operated in real time with 500 µs slots. In November, we changed Ferrite into a UE with separate layers. On 5 December, Ferrite received four layers in the twin.
+
+If you test gNBs, please tell us what Ferrite finds in your gNB.
