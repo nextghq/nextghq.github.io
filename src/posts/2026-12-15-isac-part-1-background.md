@@ -162,13 +162,231 @@ The second limit is the important one for drones. Most 5G reference signals are 
 
 ### The reference signals
 
+The figure shows the downlink signals in one resource block during one slot. Each small rectangle is one resource element: one subcarrier during one OFDM symbol.
+
+<figure class="diagram">
+<svg viewBox="0 0 720 260" role="img" aria-labelledby="grid-title">
+<title id="grid-title">One resource block of 12 subcarriers in one slot of 14 OFDM symbols. Symbols 0 and 1 carry the control channel. DMRS is on every second subcarrier in symbols 2 and 11. TRS is on every fourth subcarrier in symbols 4 and 8. A two-port CSI-RS uses two adjacent subcarriers in symbol 12. The other resource elements carry data.</title>
+<style>.rs-trs{fill:#139488}.rs-csi{fill:#8a63d2}.rs-dmrs{fill:#3a7bd5}.rs-ctl{fill:var(--faint);opacity:.55}.rs-ssb{fill:#d07a1e}.rs-prs{fill:none;stroke:#c2477a;stroke-width:1.4;stroke-dasharray:3 2}.rs-dat{fill:var(--rule);opacity:.7}.rs-c{stroke:var(--bg);stroke-width:1}</style>
+<rect class="rs-ctl rs-c" x="64" y="199" width="22" height="15"/>
+<rect class="rs-ctl rs-c" x="64" y="184" width="22" height="15"/>
+<rect class="rs-ctl rs-c" x="64" y="169" width="22" height="15"/>
+<rect class="rs-ctl rs-c" x="64" y="154" width="22" height="15"/>
+<rect class="rs-ctl rs-c" x="64" y="139" width="22" height="15"/>
+<rect class="rs-ctl rs-c" x="64" y="124" width="22" height="15"/>
+<rect class="rs-ctl rs-c" x="64" y="109" width="22" height="15"/>
+<rect class="rs-ctl rs-c" x="64" y="94" width="22" height="15"/>
+<rect class="rs-ctl rs-c" x="64" y="79" width="22" height="15"/>
+<rect class="rs-ctl rs-c" x="64" y="64" width="22" height="15"/>
+<rect class="rs-ctl rs-c" x="64" y="49" width="22" height="15"/>
+<rect class="rs-ctl rs-c" x="64" y="34" width="22" height="15"/>
+<rect class="rs-ctl rs-c" x="86" y="199" width="22" height="15"/>
+<rect class="rs-ctl rs-c" x="86" y="184" width="22" height="15"/>
+<rect class="rs-ctl rs-c" x="86" y="169" width="22" height="15"/>
+<rect class="rs-ctl rs-c" x="86" y="154" width="22" height="15"/>
+<rect class="rs-ctl rs-c" x="86" y="139" width="22" height="15"/>
+<rect class="rs-ctl rs-c" x="86" y="124" width="22" height="15"/>
+<rect class="rs-ctl rs-c" x="86" y="109" width="22" height="15"/>
+<rect class="rs-ctl rs-c" x="86" y="94" width="22" height="15"/>
+<rect class="rs-ctl rs-c" x="86" y="79" width="22" height="15"/>
+<rect class="rs-ctl rs-c" x="86" y="64" width="22" height="15"/>
+<rect class="rs-ctl rs-c" x="86" y="49" width="22" height="15"/>
+<rect class="rs-ctl rs-c" x="86" y="34" width="22" height="15"/>
+<rect class="rs-dmrs rs-c" x="108" y="199" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="108" y="184" width="22" height="15"/>
+<rect class="rs-dmrs rs-c" x="108" y="169" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="108" y="154" width="22" height="15"/>
+<rect class="rs-dmrs rs-c" x="108" y="139" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="108" y="124" width="22" height="15"/>
+<rect class="rs-dmrs rs-c" x="108" y="109" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="108" y="94" width="22" height="15"/>
+<rect class="rs-dmrs rs-c" x="108" y="79" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="108" y="64" width="22" height="15"/>
+<rect class="rs-dmrs rs-c" x="108" y="49" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="108" y="34" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="130" y="199" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="130" y="184" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="130" y="169" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="130" y="154" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="130" y="139" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="130" y="124" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="130" y="109" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="130" y="94" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="130" y="79" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="130" y="64" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="130" y="49" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="130" y="34" width="22" height="15"/>
+<rect class="rs-trs rs-c" x="152" y="199" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="152" y="184" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="152" y="169" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="152" y="154" width="22" height="15"/>
+<rect class="rs-trs rs-c" x="152" y="139" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="152" y="124" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="152" y="109" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="152" y="94" width="22" height="15"/>
+<rect class="rs-trs rs-c" x="152" y="79" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="152" y="64" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="152" y="49" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="152" y="34" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="174" y="199" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="174" y="184" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="174" y="169" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="174" y="154" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="174" y="139" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="174" y="124" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="174" y="109" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="174" y="94" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="174" y="79" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="174" y="64" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="174" y="49" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="174" y="34" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="196" y="199" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="196" y="184" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="196" y="169" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="196" y="154" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="196" y="139" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="196" y="124" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="196" y="109" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="196" y="94" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="196" y="79" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="196" y="64" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="196" y="49" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="196" y="34" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="218" y="199" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="218" y="184" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="218" y="169" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="218" y="154" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="218" y="139" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="218" y="124" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="218" y="109" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="218" y="94" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="218" y="79" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="218" y="64" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="218" y="49" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="218" y="34" width="22" height="15"/>
+<rect class="rs-trs rs-c" x="240" y="199" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="240" y="184" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="240" y="169" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="240" y="154" width="22" height="15"/>
+<rect class="rs-trs rs-c" x="240" y="139" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="240" y="124" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="240" y="109" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="240" y="94" width="22" height="15"/>
+<rect class="rs-trs rs-c" x="240" y="79" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="240" y="64" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="240" y="49" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="240" y="34" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="262" y="199" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="262" y="184" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="262" y="169" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="262" y="154" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="262" y="139" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="262" y="124" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="262" y="109" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="262" y="94" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="262" y="79" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="262" y="64" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="262" y="49" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="262" y="34" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="284" y="199" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="284" y="184" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="284" y="169" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="284" y="154" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="284" y="139" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="284" y="124" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="284" y="109" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="284" y="94" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="284" y="79" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="284" y="64" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="284" y="49" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="284" y="34" width="22" height="15"/>
+<rect class="rs-dmrs rs-c" x="306" y="199" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="306" y="184" width="22" height="15"/>
+<rect class="rs-dmrs rs-c" x="306" y="169" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="306" y="154" width="22" height="15"/>
+<rect class="rs-dmrs rs-c" x="306" y="139" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="306" y="124" width="22" height="15"/>
+<rect class="rs-dmrs rs-c" x="306" y="109" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="306" y="94" width="22" height="15"/>
+<rect class="rs-dmrs rs-c" x="306" y="79" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="306" y="64" width="22" height="15"/>
+<rect class="rs-dmrs rs-c" x="306" y="49" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="306" y="34" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="328" y="199" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="328" y="184" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="328" y="169" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="328" y="154" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="328" y="139" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="328" y="124" width="22" height="15"/>
+<rect class="rs-csi rs-c" x="328" y="109" width="22" height="15"/>
+<rect class="rs-csi rs-c" x="328" y="94" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="328" y="79" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="328" y="64" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="328" y="49" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="328" y="34" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="350" y="199" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="350" y="184" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="350" y="169" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="350" y="154" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="350" y="139" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="350" y="124" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="350" y="109" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="350" y="94" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="350" y="79" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="350" y="64" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="350" y="49" width="22" height="15"/>
+<rect class="rs-dat rs-c" x="350" y="34" width="22" height="15"/>
+<text class="dg-s" x="75.0" y="228" text-anchor="middle">0</text>
+<text class="dg-s" x="97.0" y="228" text-anchor="middle">1</text>
+<text class="dg-s" x="119.0" y="228" text-anchor="middle">2</text>
+<text class="dg-s" x="141.0" y="228" text-anchor="middle">3</text>
+<text class="dg-s" x="163.0" y="228" text-anchor="middle">4</text>
+<text class="dg-s" x="185.0" y="228" text-anchor="middle">5</text>
+<text class="dg-s" x="207.0" y="228" text-anchor="middle">6</text>
+<text class="dg-s" x="229.0" y="228" text-anchor="middle">7</text>
+<text class="dg-s" x="251.0" y="228" text-anchor="middle">8</text>
+<text class="dg-s" x="273.0" y="228" text-anchor="middle">9</text>
+<text class="dg-s" x="295.0" y="228" text-anchor="middle">10</text>
+<text class="dg-s" x="317.0" y="228" text-anchor="middle">11</text>
+<text class="dg-s" x="339.0" y="228" text-anchor="middle">12</text>
+<text class="dg-s" x="361.0" y="228" text-anchor="middle">13</text>
+<text class="dg-s" x="218" y="244" text-anchor="middle">OFDM symbol in the slot (0.5 ms at 30 kHz)</text>
+<text class="dg-s" x="58" y="210" text-anchor="end">0</text>
+<text class="dg-s" x="58" y="150" text-anchor="end">4</text>
+<text class="dg-s" x="58" y="90" text-anchor="end">8</text>
+<text class="dg-s" x="58" y="45" text-anchor="end">11</text>
+<text class="dg-s" transform="translate(20 124) rotate(-90)" text-anchor="middle">subcarrier</text>
+<text class="dg-z" x="64" y="22">one resource block × one slot</text>
+<rect class="rs-trs" x="420" y="40" width="16" height="12" rx="2"/>
+<text class="dg-t" x="446" y="51">TRS</text>
+<text class="dg-s" x="510" y="45">1 port; every 4th subcarrier;</text>
+<text class="dg-s" x="510" y="59">2 symbols, 4 symbols apart</text>
+<rect class="rs-csi" x="420" y="76" width="16" height="12" rx="2"/>
+<text class="dg-t" x="446" y="87">CSI-RS</text>
+<text class="dg-s" x="510" y="81">1 to 32 ports; here 2 ports</text>
+<text class="dg-s" x="510" y="95">on 2 resource elements</text>
+<rect class="rs-dmrs" x="420" y="112" width="16" height="12" rx="2"/>
+<text class="dg-t" x="446" y="123">DMRS</text>
+<text class="dg-s" x="510" y="117">only in slots with data;</text>
+<text class="dg-s" x="510" y="131">here every 2nd subcarrier</text>
+<rect class="rs-ctl" x="420" y="148" width="16" height="12" rx="2"/>
+<text class="dg-t" x="446" y="159">PDCCH</text>
+<text class="dg-s" x="510" y="153">control channel</text>
+<rect class="rs-dat" x="420" y="184" width="16" height="12" rx="2"/>
+<text class="dg-t" x="446" y="195">PDSCH</text>
+<text class="dg-s" x="510" y="189">data</text>
+</svg>
+<figcaption>Where the reference signals are in one resource block during one slot. This is one possible configuration; the operator sets the positions. The pattern repeats in each resource block across the bandwidth. The SSB is not shown: it is a separate block of 20 resource blocks and 4 symbols.</figcaption>
+</figure>
+
 <div class="table-wrap">
 
 | Signal | Direction | Bandwidth | Layout | When it is present | For sensing |
 |---|---|---|---|---|---|
 | SSB | downlink | 20 PRB | 4 symbols, in a beam sweep | always, usually each 20 ms | always there, but narrow and sparse |
 | PRS | downlink | 24 to 272 PRB | comb 2, 4, 6 or 12; 2 to 12 symbols | only if the operator configures it | designed for delay; good if configured |
-| CSI-RS / TRS | downlink | up to the full bandwidth part | TRS: comb 4, 2 symbols in each of 2 slots | TRS: each 10 to 80 ms for connected UEs | wide, always configured, sparse in time |
+| TRS | downlink | 52 PRB or the full bandwidth part | 1 port; comb 4; 2 symbols, 4 apart, in each of 2 slots | periodic, each 10 to 80 ms, for connected UEs | fixed layout and beam; the most stable wide reference, but sparse in time |
+| CSI-RS (for CSI and beams) | downlink | 24 PRB to the full bandwidth part | 1 to 32 ports; usually 1 symbol; many layouts | periodic, semi-persistent or aperiodic, for each UE | can be precoded to one UE; the beam and layout change |
 | DMRS | both | the scheduled PRBs | 1 to 4 symbols in each scheduled slot | only with data | dense in time, but follows the traffic |
 | SRS | uplink | up to the full carrier | comb 2 or 4; 1 to 4 symbols | as configured for each UE | the UE illuminates; good for UE-to-gNB |
 
@@ -178,9 +396,109 @@ Each signal has a different weak point:
 
 - **SSB** is always present and easy to find, but its bandwidth is only 7.2 MHz with 30 kHz subcarriers. The range resolution is approximately 21 m.
 - **PRS**, the positioning reference signal, has the best design for delay measurement: wide, flexible and with muting between cells. But it is not always configured in a live network, and it uses capacity that the network can use for data.
-- **CSI-RS and TRS** are present in almost every network with connected UEs, and they can cover the full bandwidth part. Their weak point is time: a TRS burst comes each 10 to 80 ms, so the Doppler measurement has severe ambiguity.
+- **TRS**, the tracking reference signal, is present in almost every network with connected UEs, and it can cover the full bandwidth part. Its weak point is time: a TRS burst comes each 10 to 80 ms, so the Doppler measurement has severe ambiguity.
+- **CSI-RS** for channel state and beam management can be denser and has more ports. But the gNB configures it for each UE, often precodes it toward that UE, and can send it only when it needs a report.
 - **DMRS** comes with each data transmission, so it is dense in time when the cell carries traffic. But it is present only where the scheduler puts data, so it changes with the load.
 - **SRS** comes from the UE. It is the natural signal for UE-to-gNB sensing, where the UE is the transmitter.
+
+<figure class="diagram">
+<svg viewBox="0 0 720 226" role="img" aria-labelledby="time-title">
+<title id="time-title">When each reference signal is present during 40 milliseconds. SSB comes as a 2 ms beam sweep each 20 ms. TRS comes in 2 slots each 20 ms. CSI-RS comes in one slot each 10 ms in this example. DMRS is present only in slots that carry data, so it is dense during a busy period and sparse at other times. PRS is present only if the operator configures it. A 15 m/s target at 3.5 GHz needs a sample at least each 1.4 ms.</title>
+<style>.rs-trs{fill:#139488}.rs-csi{fill:#8a63d2}.rs-dmrs{fill:#3a7bd5}.rs-ctl{fill:var(--faint);opacity:.55}.rs-ssb{fill:#d07a1e}.rs-prs{fill:none;stroke:#c2477a;stroke-width:1.4;stroke-dasharray:3 2}.rs-dat{fill:var(--rule);opacity:.7}.rs-c{stroke:var(--bg);stroke-width:1}</style>
+<line x1="152" y1="73" x2="708" y2="73" style="stroke:var(--rule);stroke-width:1"/>
+<text class="dg-t" x="10" y="61">SSB</text>
+<text class="dg-s" x="10" y="73" style="font-size:9.5px">beam sweep, each 20 ms</text>
+<line x1="152" y1="103" x2="708" y2="103" style="stroke:var(--rule);stroke-width:1"/>
+<text class="dg-t" x="10" y="91">TRS</text>
+<text class="dg-s" x="10" y="103" style="font-size:9.5px">2 slots, each 20 ms</text>
+<line x1="152" y1="133" x2="708" y2="133" style="stroke:var(--rule);stroke-width:1"/>
+<text class="dg-t" x="10" y="121">CSI-RS</text>
+<text class="dg-s" x="10" y="133" style="font-size:9.5px">here each 10 ms</text>
+<line x1="152" y1="163" x2="708" y2="163" style="stroke:var(--rule);stroke-width:1"/>
+<text class="dg-t" x="10" y="151">DMRS</text>
+<text class="dg-s" x="10" y="163" style="font-size:9.5px">only with data</text>
+<line x1="152" y1="193" x2="708" y2="193" style="stroke:var(--rule);stroke-width:1"/>
+<text class="dg-t" x="10" y="181">PRS</text>
+<text class="dg-s" x="10" y="193" style="font-size:9.5px">only if configured</text>
+<rect class="rs-ssb" x="152.0" y="52" width="27.8" height="18" rx="1.5"/>
+<rect class="rs-ssb" x="430.0" y="52" width="27.8" height="18" rx="1.5"/>
+<rect class="rs-trs" x="221.5" y="82" width="13.9" height="18" rx="1.5"/>
+<rect class="rs-trs" x="499.5" y="82" width="13.9" height="18" rx="1.5"/>
+<rect class="rs-csi" x="256.2" y="112" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-csi" x="395.2" y="112" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-csi" x="534.2" y="112" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-csi" x="673.2" y="112" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="172.8" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="193.7" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="207.6" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="221.5" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="228.4" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="277.1" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="284.1" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="298.0" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="311.9" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="318.8" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="325.8" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="332.7" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="339.6" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="346.6" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="353.6" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="360.5" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="367.5" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="374.4" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="381.4" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="388.3" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="395.2" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="402.2" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="409.2" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="416.1" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="423.1" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="430.0" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="436.9" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="443.9" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="450.9" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="457.8" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="464.8" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="506.4" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="541.2" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="638.5" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-dmrs" x="694.1" y="142" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-prs" x="291.0" y="172" width="13.9" height="18" rx="1.5"/>
+<rect class="rs-prs" x="569.0" y="172" width="13.9" height="18" rx="1.5"/>
+<line x1="152.0" y1="196" x2="152.0" y2="202" class="dg-line"/>
+<text class="dg-s" x="152.0" y="215" text-anchor="middle">0 ms</text>
+<line x1="221.5" y1="196" x2="221.5" y2="202" class="dg-line"/>
+<text class="dg-s" x="221.5" y="215" text-anchor="middle">5 ms</text>
+<line x1="291.0" y1="196" x2="291.0" y2="202" class="dg-line"/>
+<text class="dg-s" x="291.0" y="215" text-anchor="middle">10 ms</text>
+<line x1="360.5" y1="196" x2="360.5" y2="202" class="dg-line"/>
+<text class="dg-s" x="360.5" y="215" text-anchor="middle">15 ms</text>
+<line x1="430.0" y1="196" x2="430.0" y2="202" class="dg-line"/>
+<text class="dg-s" x="430.0" y="215" text-anchor="middle">20 ms</text>
+<line x1="499.5" y1="196" x2="499.5" y2="202" class="dg-line"/>
+<text class="dg-s" x="499.5" y="215" text-anchor="middle">25 ms</text>
+<line x1="569.0" y1="196" x2="569.0" y2="202" class="dg-line"/>
+<text class="dg-s" x="569.0" y="215" text-anchor="middle">30 ms</text>
+<line x1="638.5" y1="196" x2="638.5" y2="202" class="dg-line"/>
+<text class="dg-s" x="638.5" y="215" text-anchor="middle">35 ms</text>
+<line x1="708.0" y1="196" x2="708.0" y2="202" class="dg-line"/>
+<text class="dg-s" x="708.0" y="215" text-anchor="middle">40 ms</text>
+<path class="dg-line" d="M610.7 34 v-6 h19.9 v6"/>
+<text class="dg-s" x="604.7" y="30" text-anchor="end">1.4 ms: the longest gap for a 15 m/s target at 3.5 GHz</text>
+</svg>
+<figcaption>When each signal is present, in one example configuration of 40 ms. Only DMRS comes often enough for a fast drone, and only while the cell carries traffic. The bracket shows the longest gap between samples that measures a 15 m/s target without ambiguity at 3.5 GHz.</figcaption>
+</figure>
+
+### TRS and CSI-RS are not the same
+
+The standard defines the TRS as a special set of CSI-RS resources (the `trs-Info` flag). Thus, many texts write "CSI-RS / TRS" as one item. For sensing, the two are very different:
+
+- **Ports and beams.** The TRS has one port, and the gNB usually sends it in the same wide beam each time. A CSI-RS for channel state can have up to 32 ports, and a CSI-RS for beam management sweeps narrow beams. If the beam changes between two measurements, the amplitude and phase change too, and a sensing receiver cannot tell this change from the movement of a target.
+- **Layout.** The TRS layout is almost fixed: every 4th subcarrier, two symbols 4 symbols apart, in two adjacent slots. The CSI-RS has 18 possible port and density patterns, and the positions change with each configuration.
+- **Time.** The TRS is periodic. (An aperiodic TRS is possible, but only together with a periodic one.) Its two symbols in each slot, and its two slots, give phase samples at short intervals inside each burst. A CSI-RS for channel state is usually one symbol at each occasion, and it can be aperiodic: the gNB triggers it in downlink control only when it needs a report.
+- **Who it is for.** The gNB configures both signals in RRC messages to each UE, and these messages are encrypted. Usually, all UEs in a cell share the same TRS. A CSI-RS is often specific to one UE. A receiver that is not part of the network must get the configuration from the gNB.
+
+Thus, the TRS is the better reference for a sensing receiver: a stable, wide, known signal from the same beam. The cost is its long period. A CSI-RS can be configured to come more often, but each configuration uses capacity, and the beam may not point at the target.
 
 No single reference signal has all three properties that sensing needs: wide bandwidth, dense samples in time, and presence at all times. A sensing system must combine signals, or add new ones.
 
