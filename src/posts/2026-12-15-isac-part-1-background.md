@@ -166,7 +166,7 @@ The figure shows the downlink signals in one resource block during one slot. Eac
 
 <figure class="diagram">
 <svg viewBox="0 0 720 260" role="img" aria-labelledby="grid-title">
-<title id="grid-title">One resource block of 12 subcarriers in one slot of 14 OFDM symbols. Symbols 0 and 1 carry the control channel. DMRS is on every second subcarrier in symbols 2 and 11. TRS is on every fourth subcarrier in symbols 4 and 8. A two-port CSI-RS uses two adjacent subcarriers in symbol 12. The other resource elements carry data.</title>
+<title id="grid-title">One resource block of 12 subcarriers in one slot of 14 OFDM symbols. Symbols 0 and 1 carry the control channel. DMRS is on every second subcarrier in symbols 2 and 11. TRS is on every fourth subcarrier in symbols 4 and 8. In symbols 12 and 13, an 8-port CSI-RS for one UE uses 8 resource elements, and a 4-port CSI-RS for a second UE uses 4 more. The other resource elements carry data.</title>
 <style>.rs-trs{fill:#139488}.rs-csi{fill:#8a63d2}.rs-dmrs{fill:#3a7bd5}.rs-ctl{fill:var(--faint);opacity:.55}.rs-ssb{fill:#d07a1e}.rs-prs{fill:none;stroke:#c2477a;stroke-width:1.4;stroke-dasharray:3 2}.rs-dat{fill:var(--rule);opacity:.7}.rs-c{stroke:var(--bg);stroke-width:1}.rs-b{opacity:.65}.rs-c2{opacity:.38}.rs-ap{fill:none;stroke:#8a63d2;stroke-width:1.4;stroke-dasharray:2 2}</style>
 <rect class="rs-ctl rs-c" x="64" y="199" width="22" height="15"/>
 <rect class="rs-ctl rs-c" x="64" y="184" width="22" height="15"/>
@@ -313,28 +313,28 @@ The figure shows the downlink signals in one resource block during one slot. Eac
 <rect class="rs-dmrs rs-c" x="306" y="49" width="22" height="15"/>
 <rect class="rs-dat rs-c" x="306" y="34" width="22" height="15"/>
 <rect class="rs-dat rs-c" x="328" y="199" width="22" height="15"/>
-<rect class="rs-dat rs-c" x="328" y="184" width="22" height="15"/>
-<rect class="rs-dat rs-c" x="328" y="169" width="22" height="15"/>
+<rect class="rs-csi rs-c" x="328" y="184" width="22" height="15"/>
+<rect class="rs-csi rs-c" x="328" y="169" width="22" height="15"/>
 <rect class="rs-dat rs-c" x="328" y="154" width="22" height="15"/>
 <rect class="rs-dat rs-c" x="328" y="139" width="22" height="15"/>
 <rect class="rs-dat rs-c" x="328" y="124" width="22" height="15"/>
 <rect class="rs-csi rs-c" x="328" y="109" width="22" height="15"/>
 <rect class="rs-csi rs-c" x="328" y="94" width="22" height="15"/>
 <rect class="rs-dat rs-c" x="328" y="79" width="22" height="15"/>
-<rect class="rs-dat rs-c" x="328" y="64" width="22" height="15"/>
-<rect class="rs-dat rs-c" x="328" y="49" width="22" height="15"/>
+<rect class="rs-csi rs-b rs-c" x="328" y="64" width="22" height="15"/>
+<rect class="rs-csi rs-b rs-c" x="328" y="49" width="22" height="15"/>
 <rect class="rs-dat rs-c" x="328" y="34" width="22" height="15"/>
 <rect class="rs-dat rs-c" x="350" y="199" width="22" height="15"/>
-<rect class="rs-dat rs-c" x="350" y="184" width="22" height="15"/>
-<rect class="rs-dat rs-c" x="350" y="169" width="22" height="15"/>
+<rect class="rs-csi rs-c" x="350" y="184" width="22" height="15"/>
+<rect class="rs-csi rs-c" x="350" y="169" width="22" height="15"/>
 <rect class="rs-dat rs-c" x="350" y="154" width="22" height="15"/>
 <rect class="rs-dat rs-c" x="350" y="139" width="22" height="15"/>
 <rect class="rs-dat rs-c" x="350" y="124" width="22" height="15"/>
-<rect class="rs-dat rs-c" x="350" y="109" width="22" height="15"/>
-<rect class="rs-dat rs-c" x="350" y="94" width="22" height="15"/>
+<rect class="rs-csi rs-c" x="350" y="109" width="22" height="15"/>
+<rect class="rs-csi rs-c" x="350" y="94" width="22" height="15"/>
 <rect class="rs-dat rs-c" x="350" y="79" width="22" height="15"/>
-<rect class="rs-dat rs-c" x="350" y="64" width="22" height="15"/>
-<rect class="rs-dat rs-c" x="350" y="49" width="22" height="15"/>
+<rect class="rs-csi rs-b rs-c" x="350" y="64" width="22" height="15"/>
+<rect class="rs-csi rs-b rs-c" x="350" y="49" width="22" height="15"/>
 <rect class="rs-dat rs-c" x="350" y="34" width="22" height="15"/>
 <text class="dg-s" x="75.0" y="228" text-anchor="middle">0</text>
 <text class="dg-s" x="97.0" y="228" text-anchor="middle">1</text>
@@ -357,26 +357,30 @@ The figure shows the downlink signals in one resource block during one slot. Eac
 <text class="dg-s" x="58" y="45" text-anchor="end">11</text>
 <text class="dg-s" transform="translate(20 124) rotate(-90)" text-anchor="middle">subcarrier</text>
 <text class="dg-z" x="64" y="22">one resource block × one slot</text>
-<rect class="rs-trs" x="420" y="40" width="16" height="12" rx="2"/>
-<text class="dg-t" x="446" y="51">TRS</text>
-<text class="dg-s" x="510" y="45">1 port; every 4th subcarrier;</text>
-<text class="dg-s" x="510" y="59">2 symbols, 4 symbols apart</text>
-<rect class="rs-csi" x="420" y="76" width="16" height="12" rx="2"/>
-<text class="dg-t" x="446" y="87">CSI-RS</text>
-<text class="dg-s" x="510" y="81">1 to 32 ports; here 2 ports</text>
-<text class="dg-s" x="510" y="95">on 2 resource elements</text>
-<rect class="rs-dmrs" x="420" y="112" width="16" height="12" rx="2"/>
-<text class="dg-t" x="446" y="123">DMRS</text>
-<text class="dg-s" x="510" y="117">only in slots with data;</text>
-<text class="dg-s" x="510" y="131">here every 2nd subcarrier</text>
-<rect class="rs-ctl" x="420" y="148" width="16" height="12" rx="2"/>
-<text class="dg-t" x="446" y="159">PDCCH</text>
-<text class="dg-s" x="510" y="153">control channel</text>
-<rect class="rs-dat" x="420" y="184" width="16" height="12" rx="2"/>
-<text class="dg-t" x="446" y="195">PDSCH</text>
-<text class="dg-s" x="510" y="189">data</text>
+<rect class="rs-trs" x="420" y="30" width="16" height="12" rx="2"/>
+<text class="dg-t" x="446" y="41">TRS</text>
+<text class="dg-s" x="520" y="35">1 port; every 4th subcarrier;</text>
+<text class="dg-s" x="520" y="49">2 symbols, 4 symbols apart</text>
+<rect class="rs-csi" x="420" y="64" width="16" height="12" rx="2"/>
+<text class="dg-t" x="446" y="75">CSI-RS A</text>
+<text class="dg-s" x="520" y="69">UE A: 8 ports on 8 elements;</text>
+<text class="dg-s" x="520" y="83">1 element per port</text>
+<rect class="rs-csi rs-b" x="420" y="98" width="16" height="12" rx="2"/>
+<text class="dg-t" x="446" y="109">CSI-RS B</text>
+<text class="dg-s" x="520" y="103">UE B: 4 ports, other beam;</text>
+<text class="dg-s" x="520" y="117">up to 32 ports per UE</text>
+<rect class="rs-dmrs" x="420" y="132" width="16" height="12" rx="2"/>
+<text class="dg-t" x="446" y="143">DMRS</text>
+<text class="dg-s" x="520" y="137">only in slots with data;</text>
+<text class="dg-s" x="520" y="151">here every 2nd subcarrier</text>
+<rect class="rs-ctl" x="420" y="166" width="16" height="12" rx="2"/>
+<text class="dg-t" x="446" y="177">PDCCH</text>
+<text class="dg-s" x="520" y="171">control channel</text>
+<rect class="rs-dat" x="420" y="200" width="16" height="12" rx="2"/>
+<text class="dg-t" x="446" y="211">PDSCH</text>
+<text class="dg-s" x="520" y="205">data</text>
 </svg>
-<figcaption>Where the reference signals are in one resource block during one slot. This is one possible configuration; the operator sets the positions. The pattern repeats in each resource block across the bandwidth. The SSB is not shown: it is a separate block of 20 resource blocks and 4 symbols.</figcaption>
+<figcaption>Where the reference signals are in one resource block during one slot. This is one possible configuration; the operator sets the positions. The pattern repeats in each resource block across the bandwidth. Each CSI-RS port uses one resource element in each resource block, so a 32-port CSI-RS uses 32 of the 168 elements. Each UE can have its own CSI-RS in the same slot. The SSB is not shown: it is a separate block of 20 resource blocks and 4 symbols.</figcaption>
 </figure>
 
 <div class="table-wrap">
