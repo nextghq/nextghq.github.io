@@ -37,7 +37,7 @@ We changed OCUDU so that one cell can use several radio units as transmission an
 - **A TRS for each radio unit.** Each radio unit sends its own TRS. The UE uses it to track that radio unit.
 - **A TCI state for each radio unit.** The gNB gives the UE one TCI state for each radio unit. Each DCI tells the UE which TCI state, and thus which radio unit, sends that PDSCH.
 
-Thus the downlink can move from one radio unit to another, burst by burst. The UE does not do a handover, and the gNB does not send an RRC reconfiguration. These are standard Release 16 and 17 procedures, which a commercial phone already supports.
+Thus the downlink can move from one radio unit to another, burst by burst. The UE does not do a handover, and the gNB does not send an RRC reconfiguration. These are standard 3GPP procedures: TCI states, and the TCI field in DCI format 1_1. A commercial phone already supports them.
 
 ### The rotation
 
