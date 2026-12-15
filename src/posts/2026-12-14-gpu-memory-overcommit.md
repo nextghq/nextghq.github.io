@@ -47,7 +47,113 @@ We changed the UVM driver in NVIDIA's open kernel modules. The changes are:
 3. **The cap is a hard ceiling.** If a tenant that is over its cap asks for a new page, the driver first evicts one of that tenant's own pages. A background thread also moves pages out of any group that is over its cap, each 4 ms.
 4. **Each tenant can have a protected floor.** The driver evicts pages below a tenant's floor only when no other page can go.
 
-The Sentry sets the cap and the floor for its sandbox with a new UVM ioctl. It reads the counters back with the same ioctl, and it sends them to the host scheduler. The host scheduler can also set caps and read counters directly, through a new control device, `/dev/nvidia-uvm-gmemctl`. Only a process with `CAP_SYS_ADMIN` can open this device.
+The Sentry sets the cap and the floor for its sandbox with a new UVM ioctl. It reads the counters back with the same ioctl, and it sends them to the host scheduler. The host scheduler is **gpucpd**, a daemon on each GPU node, outside gVisor. It can also set caps and read counters directly, through a new control device, `/dev/nvidia-uvm-gmemctl`. Only a process with `CAP_SYS_ADMIN` can open this device.
+
+<figure class="diagram" style="background:#FBFAF7">
+<svg role="img" viewBox="0 0 1664 640" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Arial, sans-serif" aria-label="Components of GPU slicing: cluster control plane layers, then on the GPU node the gVisor Sentry, the gpucpd daemon with scheduler, compute and swapping modules, and the NVIDIA driver, above the GPU">
+<defs>
+<marker id="cmpA" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="16" refX="14" refY="8" orient="auto"><path d="M0,0 L16,8 L0,16 z" fill="#0F7A66"/></marker>
+<marker id="cmpO" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="16" refX="14" refY="8" orient="auto"><path d="M0,0 L16,8 L0,16 z" fill="#A85A12"/></marker>
+</defs>
+
+<rect x="0" y="0" width="1664" height="210" rx="16" fill="none" stroke="#D9D4C8" stroke-width="2"/>
+<text x="28" y="32" font-size="24" font-weight="600" fill="#4A5866">Cluster control plane · we trust these layers</text>
+<g fill="#FBFAF7" stroke="#D9D4C8" stroke-width="2">
+<rect x="24" y="44" width="360" height="154" rx="14"/>
+<rect x="442" y="44" width="360" height="154" rx="14"/>
+<rect x="860" y="44" width="360" height="154" rx="14"/>
+<rect x="1278" y="44" width="360" height="154" rx="14"/>
+</g>
+<g font-size="30" font-weight="600" fill="#0F7A66">
+<text x="44" y="86">vCluster</text>
+<text x="462" y="86">Syncer</text>
+<text x="880" y="86">gVisor webhook</text>
+<text x="1298" y="86">HAMi scheduler</text>
+</g>
+<g font-size="24" fill="#14202B">
+<text x="44" y="122">Tenant API on gVisor</text>
+<text x="44" y="150">Tenant is cluster-admin</text>
+<text x="44" y="178">Cilium floor and quota</text>
+<text x="462" y="122">Copies pod definition</text>
+<text x="462" y="150">to the host cluster,</text>
+<text x="462" y="178">which makes the pod</text>
+<text x="880" y="122">Writes the quota as</text>
+<text x="880" y="150">sandbox flags</text>
+<text x="880" y="178">Fails closed</text>
+<text x="1298" y="122">Upstream HAMi 2.9.0</text>
+<text x="1298" y="150">Picks a node and a GPU</text>
+<text x="1298" y="178">with free memory</text>
+</g>
+<g stroke="#0F7A66" stroke-width="3" fill="none">
+<path d="M388,121 H436" marker-end="url(#cmpA)"/>
+<path d="M806,121 H854" marker-end="url(#cmpA)"/>
+<path d="M1224,121 H1272" marker-end="url(#cmpA)"/>
+</g>
+
+<path d="M1458,198 V246 H204 V306" stroke="#0F7A66" stroke-width="3" fill="none" marker-end="url(#cmpA)"/>
+<text x="831" y="234" font-size="24" fill="#4A5866" text-anchor="middle">The pod runs on the GPU node</text>
+
+<rect x="0" y="262" width="1664" height="318" rx="16" fill="none" stroke="#D9D4C8" stroke-width="2"/>
+<text x="1636" y="292" font-size="24" font-weight="600" fill="#A85A12" text-anchor="end">GPU node · the orange layers defend against a hostile tenant</text>
+
+<rect x="24" y="312" width="360" height="176" rx="14" fill="#FBEBDD" stroke="#E5C4A3" stroke-width="2"/>
+<text x="44" y="352" font-size="30" font-weight="600" fill="#A85A12">gVisor Sentry</text>
+<g font-size="24" fill="#14202B">
+<text x="44" y="388">nvproxy and amdproxy</text>
+<text x="44" y="416">Admits pinned memory</text>
+<text x="44" y="444">Enrolls the sandbox,</text>
+<text x="44" y="472">then says Hello</text>
+</g>
+
+<rect x="442" y="312" width="778" height="176" rx="14" fill="#FBFAF7" stroke="#0F7A66" stroke-width="3"/>
+<text x="462" y="352" font-size="30" font-weight="600" fill="#0F7A66">gpucpd · node daemon, outside gVisor</text>
+<g fill="#E8F3F0" stroke="#9CCBC1" stroke-width="2">
+<rect x="462" y="372" width="236" height="98" rx="12"/>
+<rect x="718" y="372" width="236" height="98" rx="12"/>
+<rect x="974" y="372" width="236" height="98" rx="12"/>
+</g>
+<g font-size="26" font-weight="600" fill="#0F7A66">
+<text x="478" y="404">Scheduler</text>
+<text x="734" y="404">Compute</text>
+<text x="990" y="404">Swapping</text>
+</g>
+<g font-size="24" fill="#14202B">
+<text x="478" y="436">Eviction and tiers</text>
+<text x="478" y="462">Written in Rust</text>
+<text x="734" y="436">Credit time shares</text>
+<text x="734" y="462">100 ms period</text>
+<text x="990" y="436">Caps and paging</text>
+<text x="990" y="462">By group id</text>
+</g>
+
+<rect x="1278" y="312" width="360" height="176" rx="14" fill="#FBEBDD" stroke="#E5C4A3" stroke-width="2"/>
+<text x="1298" y="352" font-size="30" font-weight="600" fill="#A85A12">NVIDIA driver</text>
+<g font-size="24" fill="#14202B">
+<text x="1298" y="388">Open driver fork</text>
+<text x="1298" y="416">gpusched: time shares</text>
+<text x="1298" y="444">gmemctl: caps, paging</text>
+<text x="1298" y="472">Root only, no sandbox</text>
+</g>
+<g stroke="#A85A12" stroke-width="3" fill="none">
+<path d="M388,400 H436" marker-end="url(#cmpO)"/>
+<path d="M1224,400 H1272" marker-end="url(#cmpO)"/>
+<path d="M1458,490 V504" marker-end="url(#cmpO)"/>
+</g>
+
+<rect x="24" y="508" width="1614" height="56" rx="14" fill="#E4EAF0" stroke="#9FB0BF" stroke-width="2"/>
+<text x="831" y="545" font-size="26" font-weight="600" fill="#33495F" text-anchor="middle">GPU · NVIDIA, or AMD with CU masks or queue suspend</text>
+
+<g font-size="24" fill="#14202B">
+<rect x="0" y="600" width="28" height="28" rx="6" fill="#FBEBDD" stroke="#E5C4A3" stroke-width="2"/>
+<text x="42" y="622">Defends against a hostile tenant</text>
+<rect x="520" y="600" width="28" height="28" rx="6" fill="#FBFAF7" stroke="#D9D4C8" stroke-width="2"/>
+<text x="562" y="622">Trusted layer</text>
+<rect x="800" y="600" width="28" height="28" rx="6" fill="#E4EAF0" stroke="#9FB0BF" stroke-width="2"/>
+<text x="842" y="622">Hardware</text>
+</g>
+</svg>
+<figcaption style="color:#4A5866">The components of GPU slicing. The control-plane layers place the pod and write its limits. On the GPU node, the Sentry admits pinned memory and enrolls the sandbox in its memory group. gpucpd, a daemon on the node outside gVisor, controls compute and memory together through the driver. Only the orange layers must defend against a hostile tenant.</figcaption>
+</figure>
 
 Then we set a 4 GiB cap and did the test again. The first tenant kept **131 GB/s** next to the 16 GiB neighbour. That is 10× better than with the stock LRU. The driver now evicts the pages of the tenant that is over its cap.
 
