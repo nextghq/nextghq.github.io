@@ -148,7 +148,7 @@ We added a **downlink grid tap** to OCUDU. The tap records the transmitted grid 
 Precoding sets where the data puts its energy. The scheduler points the PDSCH at the UE, not at the target. Thus the data illuminates well where a UE is, and badly where no UE is. A twin run on 1 December 2026, with a fully loaded downlink, showed both sides of this:
 
 - **A fast car.** A car drove at a bistatic rate of −9.6 to −8.6 m/s. This is outside the unambiguous span of the TRS, which is ±4.2 m/s for a TRS each 10 ms at 3.6 GHz. The TRS saw the car only at an incorrect, aliased rate. The data symbols found the car at its true rate in 20 of 22 coherent processing intervals (CPIs). The median errors were 0.28 m in range and 0.058 m/s in rate.
-- **A person away from the UE beam.** The data symbols alone did not detect a person who stood away from the UE's beam. The TRS and CSI-RS in the same stream detected that person.
+- **A person away from the UE beam.** The data symbols alone did not detect a person who stood away from the UE's beam. The TRS and CSI-RS in the same stream detected that person. In a second run, a person stood in a null of the data beam, 33 dB down. The TRS goes out on one port without precoding, so it still illuminated that person.
 
 <div class="table-wrap">
 
@@ -160,6 +160,59 @@ Precoding sets where the data puts its energy. The scheduler points the PDSCH at
 </div>
 
 Thus the sensor uses both references in one stream. The TRS and CSI-RS give controlled illumination of the areas of interest. The data gives more energy, more bandwidth and dense samples in time where the communications beams cover the area.
+
+## Listening with a commercial radio unit
+
+A commercial O-RU is made to receive the uplink from UEs, not a downlink from a neighbour. Two conditions follow.
+
+First, the radio unit must receive in symbols that the TDD pattern marks as downlink. Many radio units set the transmit/receive switch from the configured TDD pattern, and they ignore a request in the C-plane to receive. We check this on each radio unit before we use it as a listener.
+
+Second, the receive window is early. The radio unit cuts its FFT windows on uplink timing, which is N<sub>TA,offset</sub> (approximately 13 µs in band n48) before the downlink frame. Its demodulator also opens each window a part of the cyclic prefix early. The cyclic prefix is only 2.34 µs, so the window holds the tail of the previous symbol.
+
+<figure class="diagram">
+<svg viewBox="0 0 720 190" role="img" aria-labelledby="win-title">
+  <title id="win-title">Two downlink OFDM symbols at the illuminator's timing, each with a cyclic prefix of 2.34 microseconds and a useful part of 33.3 microseconds. The listener's FFT window opens about 14 microseconds before the useful part of symbol n. Thus about one third of the window holds the tail of symbol n minus 1, and the rest holds the cyclic prefix and most of symbol n.</title>
+  <defs>
+    <marker id="ah-win" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="dg-arrow"/></marker>
+  </defs>
+  <style>.w-cp{fill:var(--faint);opacity:.45}.w-sym{fill:var(--surface);stroke:var(--muted);stroke-width:1.2}.w-tail{fill:var(--signal);opacity:.75}.w-cur{fill:var(--accent);opacity:.8}</style>
+  <text class="dg-z" x="20" y="34">illuminator, downlink timing</text>
+  <rect class="w-cp" x="40" y="44" width="19" height="30"/>
+  <rect class="w-sym" x="59" y="44" width="267" height="30"/>
+  <text class="dg-s" x="192" y="63" text-anchor="middle">symbol n − 1</text>
+  <rect class="w-cp" x="326" y="44" width="19" height="30"/>
+  <rect class="w-sym" x="345" y="44" width="267" height="30"/>
+  <text class="dg-s" x="478" y="63" text-anchor="middle">symbol n</text>
+  <rect class="w-cp" x="612" y="44" width="19" height="30"/>
+  <rect class="w-sym" x="631" y="44" width="70" height="30" style="stroke-dasharray:3 3"/>
+  <text class="dg-s" x="335" y="38" text-anchor="middle">CP</text>
+  <line class="dg-line" x1="232" y1="44" x2="232" y2="150" style="stroke-dasharray:3 3"/>
+  <line class="dg-line" x1="345" y1="98" x2="345" y2="150" style="stroke-dasharray:3 3"/>
+  <line class="dg-line" x1="236" y1="106" x2="341" y2="106" marker-start="url(#ah-win)" marker-end="url(#ah-win)"/>
+  <text class="dg-s" x="288" y="100" text-anchor="middle">≈ 14 µs early</text>
+  <text class="dg-z" x="20" y="146">listener window</text>
+  <text class="dg-z" x="20" y="160">uplink timing</text>
+  <rect class="w-tail" x="232" y="136" width="94" height="26"/>
+  <rect class="w-cur" x="326" y="136" width="173" height="26"/>
+  <text class="dg-s" x="279" y="180" text-anchor="middle">tail of n − 1</text>
+  <text class="dg-s" x="412" y="180" text-anchor="middle">CP and most of symbol n</text>
+</svg>
+<figcaption>Why a commercial radio unit is a difficult listener. It opens each receive window on uplink timing, about 13 µs early, plus part of the cyclic prefix. The cyclic prefix is only 2.34 µs, so about one third of the window holds the end of the previous symbol. Scale: 30 kHz subcarrier spacing.</figcaption>
+</figure>
+
+A simple sensor divides each subcarrier by the transmitted value of the current symbol. For this sensor, the tail of the previous symbol is interference, and this interference is proportional to the strong direct path. In a twin run with realistic timing, the simple sensor lost 6 to 9 dB of target SNR, and it found false targets at multiples of 50 Hz.
+
+The full grid solves this problem. The DU knows both symbols, so the sensor can model the early window exactly:
+
+1. For each transmit port, the sensor rebuilds the time signal that the window spans, from the transmitted grids of the symbol and the symbol before it.
+2. It transforms the two parts separately: the part of the current symbol, and the tail of the previous symbol.
+3. The channel estimator uses the two parts as two transmit ports. Its fit learns the gain and phase of the tail relative to the symbol.
+
+The sensor needs only two constants from the radio unit: the FFT size, and the lead of the window. For each link, it subtracts the delay of the direct path from the lead. The NR phase compensation, the position of the DC subcarrier and the phase ramp of the window go into the fit, so the sensor does not need to know them.
+
+This method uses data that only the DU has. A sensor with the reference signals alone does not know the data in the previous symbol, so it cannot remove its tail.
+
+The cost is compute. The method doubles the transmit ports, and at first it made the processing three times slower. After optimization, a recording with two links and 6.9 s of air time takes 22 s on four CPU cores, with the same detections. Real-time processing with the early window is current work.
 
 ## Simple detection, fusion without phase lock
 
