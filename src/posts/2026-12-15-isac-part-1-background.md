@@ -167,7 +167,7 @@ The figure shows the downlink signals in one resource block during one slot. Eac
 <figure class="diagram">
 <svg viewBox="0 0 720 260" role="img" aria-labelledby="grid-title">
 <title id="grid-title">One resource block of 12 subcarriers in one slot of 14 OFDM symbols. Symbols 0 and 1 carry the control channel. DMRS is on every second subcarrier in symbols 2 and 11. TRS is on every fourth subcarrier in symbols 4 and 8. A two-port CSI-RS uses two adjacent subcarriers in symbol 12. The other resource elements carry data.</title>
-<style>.rs-trs{fill:#139488}.rs-csi{fill:#8a63d2}.rs-dmrs{fill:#3a7bd5}.rs-ctl{fill:var(--faint);opacity:.55}.rs-ssb{fill:#d07a1e}.rs-prs{fill:none;stroke:#c2477a;stroke-width:1.4;stroke-dasharray:3 2}.rs-dat{fill:var(--rule);opacity:.7}.rs-c{stroke:var(--bg);stroke-width:1}</style>
+<style>.rs-trs{fill:#139488}.rs-csi{fill:#8a63d2}.rs-dmrs{fill:#3a7bd5}.rs-ctl{fill:var(--faint);opacity:.55}.rs-ssb{fill:#d07a1e}.rs-prs{fill:none;stroke:#c2477a;stroke-width:1.4;stroke-dasharray:3 2}.rs-dat{fill:var(--rule);opacity:.7}.rs-c{stroke:var(--bg);stroke-width:1}.rs-b{opacity:.65}.rs-c2{opacity:.38}.rs-ap{fill:none;stroke:#8a63d2;stroke-width:1.4;stroke-dasharray:2 2}</style>
 <rect class="rs-ctl rs-c" x="64" y="199" width="22" height="15"/>
 <rect class="rs-ctl rs-c" x="64" y="184" width="22" height="15"/>
 <rect class="rs-ctl rs-c" x="64" y="169" width="22" height="15"/>
@@ -397,14 +397,14 @@ Each signal has a different weak point:
 - **SSB** is always present and easy to find, but its bandwidth is only 7.2 MHz with 30 kHz subcarriers. The range resolution is approximately 21 m.
 - **PRS**, the positioning reference signal, has the best design for delay measurement: wide, flexible and with muting between cells. But it is not always configured in a live network, and it uses capacity that the network can use for data.
 - **TRS**, the tracking reference signal, is present in almost every network with connected UEs, and it can cover the full bandwidth part. Its weak point is time: a TRS burst comes each 10 to 80 ms, so the Doppler measurement has severe ambiguity.
-- **CSI-RS** for channel state and beam management can be denser and has more ports. But the gNB configures it for each UE, often precodes it toward that UE, and can send it only when it needs a report.
+- **CSI-RS** for channel state and beam management can come often: the shortest period is 4 slots (2 ms at 30 kHz), and a cell sends a separate CSI-RS for each connected UE. But the gNB configures it for each UE, often precodes it toward that UE, and can send it only when it needs a report. Thus, the CSI-RS of a cell is dense in total, but it is a set of separate signals in different beams.
 - **DMRS** comes with each data transmission, so it is dense in time when the cell carries traffic. But it is present only where the scheduler puts data, so it changes with the load.
 - **SRS** comes from the UE. It is the natural signal for UE-to-gNB sensing, where the UE is the transmitter.
 
 <figure class="diagram">
 <svg viewBox="0 0 720 226" role="img" aria-labelledby="time-title">
-<title id="time-title">When each reference signal is present during 40 milliseconds. SSB comes as a 2 ms beam sweep each 20 ms. TRS comes in 2 slots each 20 ms. CSI-RS comes in one slot each 10 ms in this example. DMRS is present only in slots that carry data, so it is dense during a busy period and sparse at other times. PRS is present only if the operator configures it. A 15 m/s target at 3.5 GHz needs a sample at least each 1.4 ms.</title>
-<style>.rs-trs{fill:#139488}.rs-csi{fill:#8a63d2}.rs-dmrs{fill:#3a7bd5}.rs-ctl{fill:var(--faint);opacity:.55}.rs-ssb{fill:#d07a1e}.rs-prs{fill:none;stroke:#c2477a;stroke-width:1.4;stroke-dasharray:3 2}.rs-dat{fill:var(--rule);opacity:.7}.rs-c{stroke:var(--bg);stroke-width:1}</style>
+<title id="time-title">When each reference signal is present during 40 milliseconds. SSB comes as a 2 ms beam sweep each 20 ms. TRS comes in 2 slots each 20 ms. CSI-RS for three UEs comes each 5, 10 and 20 ms, plus three aperiodic occasions; each UE has its own beam. DMRS is present only in slots that carry data, so it is dense during a busy period and sparse at other times. PRS is present only if the operator configures it. A 15 m/s target at 3.5 GHz needs a sample at least each 1.4 ms.</title>
+<style>.rs-trs{fill:#139488}.rs-csi{fill:#8a63d2}.rs-dmrs{fill:#3a7bd5}.rs-ctl{fill:var(--faint);opacity:.55}.rs-ssb{fill:#d07a1e}.rs-prs{fill:none;stroke:#c2477a;stroke-width:1.4;stroke-dasharray:3 2}.rs-dat{fill:var(--rule);opacity:.7}.rs-c{stroke:var(--bg);stroke-width:1}.rs-b{opacity:.65}.rs-c2{opacity:.38}.rs-ap{fill:none;stroke:#8a63d2;stroke-width:1.4;stroke-dasharray:2 2}</style>
 <line x1="152" y1="73" x2="708" y2="73" style="stroke:var(--rule);stroke-width:1"/>
 <text class="dg-t" x="10" y="61">SSB</text>
 <text class="dg-s" x="10" y="73" style="font-size:9.5px">beam sweep, each 20 ms</text>
@@ -413,7 +413,7 @@ Each signal has a different weak point:
 <text class="dg-s" x="10" y="103" style="font-size:9.5px">2 slots, each 20 ms</text>
 <line x1="152" y1="133" x2="708" y2="133" style="stroke:var(--rule);stroke-width:1"/>
 <text class="dg-t" x="10" y="121">CSI-RS</text>
-<text class="dg-s" x="10" y="133" style="font-size:9.5px">here each 10 ms</text>
+<text class="dg-s" x="10" y="133" style="font-size:9.5px">3 UEs, 3 beams</text>
 <line x1="152" y1="163" x2="708" y2="163" style="stroke:var(--rule);stroke-width:1"/>
 <text class="dg-t" x="10" y="151">DMRS</text>
 <text class="dg-s" x="10" y="163" style="font-size:9.5px">only with data</text>
@@ -424,10 +424,23 @@ Each signal has a different weak point:
 <rect class="rs-ssb" x="430.0" y="52" width="27.8" height="18" rx="1.5"/>
 <rect class="rs-trs" x="221.5" y="82" width="13.9" height="18" rx="1.5"/>
 <rect class="rs-trs" x="499.5" y="82" width="13.9" height="18" rx="1.5"/>
-<rect class="rs-csi" x="256.2" y="112" width="7.0" height="18" rx="1.5"/>
-<rect class="rs-csi" x="395.2" y="112" width="7.0" height="18" rx="1.5"/>
-<rect class="rs-csi" x="534.2" y="112" width="7.0" height="18" rx="1.5"/>
-<rect class="rs-csi" x="673.2" y="112" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-csi" x="165.9" y="112" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-csi" x="235.4" y="112" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-csi" x="304.9" y="112" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-csi" x="374.4" y="112" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-csi" x="443.9" y="112" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-csi" x="513.4" y="112" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-csi" x="582.9" y="112" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-csi" x="652.4" y="112" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-csi rs-b" x="200.7" y="112" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-csi rs-b" x="339.6" y="112" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-csi rs-b" x="478.7" y="112" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-csi rs-b" x="617.7" y="112" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-csi rs-c2" x="263.2" y="112" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-csi rs-c2" x="541.2" y="112" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-ap" x="325.8" y="112" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-ap" x="353.6" y="112" width="7.0" height="18" rx="1.5"/>
+<rect class="rs-ap" x="603.8" y="112" width="7.0" height="18" rx="1.5"/>
 <rect class="rs-dmrs" x="172.8" y="142" width="7.0" height="18" rx="1.5"/>
 <rect class="rs-dmrs" x="193.7" y="142" width="7.0" height="18" rx="1.5"/>
 <rect class="rs-dmrs" x="207.6" y="142" width="7.0" height="18" rx="1.5"/>
@@ -486,7 +499,7 @@ Each signal has a different weak point:
 <path class="dg-line" d="M610.7 34 v-6 h19.9 v6"/>
 <text class="dg-s" x="604.7" y="30" text-anchor="end">1.4 ms: the longest gap for a 15 m/s target at 3.5 GHz</text>
 </svg>
-<figcaption>When each signal is present, in one example configuration of 40 ms. Only DMRS comes often enough for a fast drone, and only while the cell carries traffic. The bracket shows the longest gap between samples that measures a 15 m/s target without ambiguity at 3.5 GHz.</figcaption>
+<figcaption>When each signal is present, in one example configuration of 40 ms. The CSI-RS row shows three UEs (three shades) and three aperiodic occasions (dashed). Together they come often, but each UE has its own beam, so they are not one continuous signal. DMRS also comes often, but only while the cell carries traffic. The bracket shows the longest gap between samples that measures a 15 m/s target without ambiguity at 3.5 GHz.</figcaption>
 </figure>
 
 ### TRS and CSI-RS are not the same
