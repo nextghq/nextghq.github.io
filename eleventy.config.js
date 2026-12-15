@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { feedPlugin } from "@11ty/eleventy-plugin-rss";
 import syntaxHighlight from "@11ty/eleventy-plugin-syntaxhighlight";
 import markdownItAnchor from "markdown-it-anchor";
@@ -39,6 +40,11 @@ export default function (eleventyConfig) {
 
   eleventyConfig.addFilter("byTopic", (posts, slug) => posts.filter((p) => p.data.topic === slug));
   eleventyConfig.addFilter("topicInfo", (slug) => topicBySlug[slug]);
+  // Social preview image: /og/<slug>.png from `npm run og`, else the default card.
+  eleventyConfig.addFilter("ogImage", (url) => {
+    const m = /^\/blog\/([^/]+)\/$/.exec(url || "");
+    return m && fs.existsSync(`src/static/og/${m[1]}.png`) ? `/og/${m[1]}.png` : "/og/default.png";
+  });
 
   eleventyConfig.addFilter("readableDate", (date) =>
     new Date(date).toLocaleDateString("en-US", {

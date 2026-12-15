@@ -68,3 +68,16 @@ entry has no commits, so the two stay in step.
 ## One-time setup
 
 In the repository's **Settings → Pages**, set **Source** to **GitHub Actions**.
+
+## Social preview images
+
+Each post has an Open Graph image (1200 × 630) for LinkedIn, X and other sites.
+After you publish a post or change its title or first diagram, run:
+
+```sh
+npm run build && npm run og
+```
+
+This writes `src/static/og/<slug>.png` for each post, plus `default.png` for the other pages. Commit the PNGs.
+The card shows the topic, the title and the first `<figure class="diagram">` of the post. To use a different diagram, add the class `og` to it (`<figure class="diagram og">`).
+A post without a PNG uses `default.png`. The script needs Playwright with Chromium.
