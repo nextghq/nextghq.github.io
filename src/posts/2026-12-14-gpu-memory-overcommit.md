@@ -5,7 +5,6 @@ description: "Tenants that share a GPU can now commit more memory than the card 
 author: Dan Mihai Dumitriu
 date: 2026-12-14
 tags: [gVisor, GPU, NVIDIA, UVM, Kubernetes, multi-tenancy]
-draft: true
 ---
 
 In [the first post](/blog/nvidia-gpu-slicing/), we divided one NVIDIA GPU between tenants that do not trust each other. Each tenant had a hard memory quota and a weighted share of compute. The rule was this: no limit can depend on code in the container.
