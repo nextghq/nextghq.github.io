@@ -6,7 +6,6 @@ author: Dan Mihai Dumitriu
 date: 2026-12-15
 series: "Sensing with 5G"
 tags: [ISAC, 5G, radar, O-RAN, sensing]
-draft: true
 ---
 
 This is the first post in a series about the sensing work at NextG. A 5G network transmits strong, known radio signals all the time, from towers that are already in good locations. A radar does the same thing: it transmits a known signal and measures the echoes. Integrated sensing and communication (ISAC) uses one network for both jobs.
