@@ -535,7 +535,7 @@ ISAC is also a main topic for 6G. Normative 6G radio work is expected in Release
 
 ## Next
 
-The background shows the main choices: which geometry, which signals, and how much capacity to give to sensing. The next post describes the choices that we made at NextG and why. It shows how we sense with the signals that a 5G cell already transmits, on commercial O-RAN radios.
+The background shows the main choices: which geometry, which signals, and how much capacity to give to sensing. [The next post](/blog/isac-part-2-ocudu/) describes the choices that we made at NextG and why. It shows how we sense with the signals that a 5G cell already transmits, on commercial O-RAN radios.
 
 ## References
 

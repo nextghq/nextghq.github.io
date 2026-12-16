@@ -6,7 +6,6 @@ author: Dan Mihai Dumitriu
 date: 2026-12-16
 series: "Sensing with 5G"
 tags: [ISAC, 5G, OCUDU, O-RAN, sensing, multi-TRP]
-draft: true
 ---
 
 [Part 1](/blog/isac-part-1-background/) gave the background: the sensing geometries, and the 5G reference signals that a sensing receiver can use. This post describes the approach that we use at NextG. We build it in [OCUDU](https://ocudu.org/), the open-source 5G RAN, on commercial O-RAN radio units.
