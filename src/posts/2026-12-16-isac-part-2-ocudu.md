@@ -1,11 +1,11 @@
 ---
 topic: wireless
 title: "Sensing with 5G, part 2: one cell, many radios, and the whole downlink as the reference"
-description: "Our approach to ISAC in OCUDU. The radio units of one cell take turns as illuminator and listener, the sensor uses each transmitted resource element as its reference, and a RIC controls where the network looks."
+description: "Our approach to ISAC in OCUDU. The radio units of one cell take turns as illuminator and listener, the sensor uses each transmitted resource element as its reference, a RIC controls where the network looks, and a connected UE can sense too."
 author: Dan Mihai Dumitriu
 date: 2026-12-16
 series: "Sensing with 5G"
-tags: [ISAC, 5G, OCUDU, O-RAN, sensing, multi-TRP]
+tags: [ISAC, 5G, OCUDU, O-RAN, sensing, multi-TRP, Ferrite]
 ---
 
 [Part 1](/blog/isac-part-1-background/) gave the background: the sensing geometries, and the 5G reference signals that a sensing receiver can use. This post describes the approach that we use at NextG. We build it in [OCUDU](https://ocudu.org/), the open-source 5G RAN, on commercial O-RAN radio units.
@@ -15,6 +15,8 @@ Three features set the approach apart:
 1. **One cell, rotating illuminators.** The radio units of one cell take turns. One radio unit transmits, and the others listen to its echoes. The UE stays on the same cell during the rotation.
 2. **The whole downlink as the reference.** The DU knows each resource element that it transmits. The sensor uses all of them, not only the reference signals.
 3. **Controlled illumination.** A RIC application points the sensing signals at the areas of interest, and it changes the rotation at run time.
+
+A connected UE can also be a sensor. We show this with Ferrite, our own 5G UE.
 
 The detection algorithms stay simple: range-Doppler processing and CFAR. The new parts are in the network, not in the detector.
 
@@ -213,11 +215,123 @@ This method uses data that only the DU has. A sensor with the reference signals 
 
 The cost is compute. The method doubles the transmit ports, and at first it made the processing three times slower. After optimization, a recording with two links and 6.9 s of air time takes 22 s on four CPU cores, with the same detections. Real-time processing with the early window is current work.
 
-## Simple detection, fusion without phase lock
+## Per-link sensing
 
-The sensor processes each transmitter-receiver link and each transmit port separately. For each coherent processing interval, it makes a range-Doppler map with FFTs and finds targets with CFAR. These are standard radar methods. We keep them simple on purpose, because the compute cost stays low and the results are easy to explain.
+The sensor, isac-sensor, runs next to each DU. It reads the tap records and makes detections for each link and each coherent processing interval (CPI):
 
-The sensor sends only detections to the fusion engine (Morty), never raw samples. Morty combines the detections from all links non-coherently. Non-coherent fusion does not need phase lock between radio units at different sites, which is not always available. Each link gives an ellipse, and the target is where the ellipses cross. A tracker then connects the detections over time. Tracks go to a C2 operator view and, as Cursor-on-Target events, to TAK.
+<figure class="diagram">
+<div style="background:#F5F4EF;border-radius:10px;padding:20px">
+<svg style="width:100%;height:auto;display:block" viewBox="0 0 1664 560" role="img" aria-label="The per-link chain of isac-sensor: least-squares channel estimate, delay profile, direct-path calibration, clutter removal, slow-time DFT, CFAR detection, angle of arrival, then a detection record with link, bistatic range, range rate, azimuth, elevation and SNR.">
+<g font-family="Inter, Arial, sans-serif" font-size="28" font-weight="600" text-anchor="middle">
+<rect x="0" y="20" width="360" height="120" rx="14" fill="#0E1A2B"/><text x="180" y="72" fill="#F5F4EF">channel</text><text x="180" y="108" fill="#F5F4EF">estimate</text>
+<rect x="435" y="20" width="360" height="120" rx="14" fill="#0E1A2B"/><text x="615" y="90" fill="#F5F4EF">delay profile</text>
+<rect x="870" y="20" width="360" height="120" rx="14" fill="#0E1A2B"/><text x="1050" y="72" fill="#F5F4EF">direct-path</text><text x="1050" y="108" fill="#F5F4EF">calibration</text>
+<rect x="1304" y="20" width="360" height="120" rx="14" fill="#0E1A2B"/><text x="1484" y="90" fill="#F5F4EF">clutter removal</text>
+<rect x="0" y="260" width="360" height="120" rx="14" fill="#2E8C86"/><text x="180" y="330" fill="#FFFFFA">slow-time DFT</text>
+<rect x="435" y="260" width="360" height="120" rx="14" fill="#2E8C86"/><text x="615" y="330" fill="#FFFFFA">CFAR detection</text>
+<rect x="870" y="260" width="360" height="120" rx="14" fill="#2E8C86"/><text x="1050" y="330" fill="#FFFFFA">angle of arrival</text>
+</g>
+<rect x="1304" y="240" width="360" height="300" rx="14" fill="#F2A33A"/>
+<text x="1334" y="290" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="600" fill="#0E1A2B">detection</text>
+<g font-family="JetBrains Mono, Courier New, monospace" font-size="24" fill="#0E1A2B">
+<text x="1334" y="340">link  illum → rx</text><text x="1334" y="378">bistatic range</text><text x="1334" y="416">range rate</text><text x="1334" y="454">azimuth · elevation</text><text x="1334" y="492">SNR · beam id</text>
+</g>
+<g stroke="#0E1A2B" stroke-width="4" fill="none">
+<line x1="360" y1="80" x2="427" y2="80"/><line x1="795" y1="80" x2="862" y2="80"/><line x1="1230" y1="80" x2="1296" y2="80"/>
+<path d="M1484 140 V200 H180 V252"/>
+<line x1="360" y1="320" x2="427" y2="320"/><line x1="795" y1="320" x2="862" y2="320"/><line x1="1230" y1="320" x2="1296" y2="320"/>
+</g>
+<g fill="#0E1A2B">
+<path d="M435 80 l-14 -9 v18 z"/><path d="M870 80 l-14 -9 v18 z"/><path d="M1304 80 l-14 -9 v18 z"/><path d="M180 260 l-9 -14 h18 z"/>
+<path d="M435 320 l-14 -9 v18 z"/><path d="M870 320 l-14 -9 v18 z"/><path d="M1304 320 l-14 -9 v18 z"/>
+</g>
+<text x="0" y="470" font-family="Inter, Arial, sans-serif" font-size="28" fill="#0E1A2B"><tspan font-weight="600">Rust port</tspan> matches the C++ reference on 17 runs, within 12 mm</text>
+<text x="0" y="520" font-family="Inter, Arial, sans-serif" font-size="28" fill="#0E1A2B"><tspan font-weight="600">Input</tspan> DU tap or ferrite-ue · shared-memory ring, ZMQ or a recording</text>
+</svg>
+</div>
+<figcaption>The chain of isac-sensor for one link. Each detection gives the link, the bistatic range, the range rate, the angles, the SNR and the transmit beam.</figcaption>
+</figure>
+
+1. A least-squares channel estimate on the reference, and a delay profile.
+2. Calibration from the direct path: it sets the delay origin and the phase of each record.
+3. Removal of the static clutter.
+4. A slow-time DFT across the CPI, which gives the Doppler, and CFAR detection.
+5. With a receive array, the azimuth and the elevation.
+
+These are standard radar methods. We keep them simple on purpose, because the compute cost stays low and the results are easy to explain. The sensor also has a second, parametric estimator in the manner of mD-Track, which fits the delay, Doppler and angle of each path. The sensor is in Rust. It replaced our first C++ tool, and the two gave the same detections on 17 recorded runs, within 12 mm.
+
+## Fusion without phase lock
+
+The sensor sends only detections to the fusion engine, Morty, never raw samples. A detection gives the bistatic range of one link: the distance from the illuminator to the target plus the distance from the target to the receiver. Thus each detection puts the target on an ellipse, with the illuminator and the receiver as foci.
+
+<figure class="diagram">
+<div style="background:#0E1A2B;border-radius:10px;padding:20px">
+<svg style="width:100%;height:auto;display:block" viewBox="0 0 1100 640" role="img" aria-label="Three bistatic ellipses, each with the illuminator and one receiver as foci, cross at the target. Morty starts a track where the ellipses meet.">
+<defs><clipPath id="clipm"><rect x="0" y="0" width="1100" height="640"/></clipPath></defs>
+<g clip-path="url(#clipm)"><ellipse cx="545.0" cy="215.0" rx="412.7" ry="57.0" transform="rotate(-14.89 545.0 215.0)" fill="none" stroke="#2E8C86" stroke-width="4"/>
+<ellipse cx="535.0" cy="410.0" rx="420.1" ry="142.0" transform="rotate(13.16 535.0 410.0)" fill="none" stroke="#F2A33A" stroke-width="4"/>
+<ellipse cx="575.0" cy="330.0" rx="429.3" ry="59.7" transform="rotate(1.35 575.0 330.0)" fill="none" stroke="#8FA3BA" stroke-width="4"/></g>
+<rect x="124" y="294" width="52" height="52" rx="8" fill="#F5F4EF"/>
+<text x="150" y="384" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="26" font-weight="600" fill="#F5F4EF">illuminator</text>
+<rect x="918" y="88" width="44" height="44" rx="8" fill="#2E8C86"/><rect x="898" y="478" width="44" height="44" rx="8" fill="#F2A33A"/><rect x="978" y="318" width="44" height="44" rx="8" fill="#8FA3BA"/>
+<text x="940" y="170" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="26" fill="#C9D4E0">receiver 1</text>
+<text x="920" y="560" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="26" fill="#C9D4E0">receiver 2</text>
+<text x="1000" y="400" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="26" fill="#C9D4E0">receiver 3</text>
+<circle cx="560" cy="270" r="16" fill="#F5F4EF"/>
+<text x="560" y="240" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="26" font-weight="600" fill="#F5F4EF">target</text>
+</svg>
+</div>
+<figcaption>Each link gives an ellipse, with the illuminator and the receiver as foci. Morty starts a track where the ellipses cross.</figcaption>
+</figure>
+
+Morty combines the detections from all links non-coherently. Non-coherent fusion does not need phase lock between radio units at different sites, which is not always available.
+
+- **Start.** Morty starts a track where the ellipses cross. With one link, a receive array gives the angle, and Morty starts a track from a chain of detections.
+- **Track.** Each track is an extended Kalman filter, with position, height and velocity.
+- **Assign.** Morty assigns the detections to the tracks for each link with the Hungarian method.
+- **Confirm.** A track is confirmed after 3 hits in 5 CPIs, and it can continue without detections for up to 2 s.
+- **Unwrap.** The TRS sampling aliases fast range rates. Morty finds the true rate from the change of range over time.
+
+Tracks go to a C2 operator view and, as Cursor-on-Target events, to TAK.
+
+## A connected UE is a sensor too
+
+The radio units are not the only receivers. A connected UE already receives a TRS from the gNB for time and frequency tracking, and it knows the TRS sequence. Thus a UE can sense with the same signal as a listener radio unit.
+
+We cannot change the modem of a commercial phone, so we use Ferrite, our own 5G UE in Rust. Ferrite copies the TRS resource elements from the grid that it already demodulates. It sends them as tap records, out of its real-time loop. The records also carry the clock corrections, the gain and the position of the UE.
+
+<figure class="diagram">
+<div style="background:#0E1A2B;border-radius:10px;padding:20px">
+<svg style="width:100%;height:auto;display:block" viewBox="0 0 1664 280" role="img" aria-label="Two sources feed the same sensing chain. A listener RU sends its grid through the O-DU tap to isac-sensor with the RU profile. A ferrite-ue sends its TRS records with a UE block of clock, gain and position data to isac-sensor with the UE profile. Both send detections to Morty.">
+<g font-family="Inter, Arial, sans-serif" font-size="28" font-weight="600" text-anchor="middle">
+<rect x="0" y="20" width="260" height="100" rx="14" fill="#2E8C86"/><text x="130" y="80" fill="#FFFFFA">listener RU</text>
+<rect x="360" y="20" width="270" height="100" rx="14" fill="#16273D" stroke="#2C415C" stroke-width="2"/><text x="495" y="80" fill="#F5F4EF">O-DU tap</text>
+<rect x="730" y="20" width="370" height="100" rx="14" fill="#16273D" stroke="#2C415C" stroke-width="2"/><text x="915" y="66" fill="#F5F4EF">isac-sensor</text><text x="915" y="100" font-size="24" font-weight="400" fill="#C9D4E0">RU profile</text>
+<rect x="0" y="160" width="260" height="100" rx="14" fill="#F2A33A"/><text x="130" y="220" fill="#0E1A2B">ferrite-ue</text>
+<rect x="360" y="160" width="270" height="100" rx="14" fill="#16273D" stroke="#2C415C" stroke-width="2"/><text x="495" y="206" fill="#F5F4EF">TRS records</text><text x="495" y="240" font-size="24" font-weight="400" fill="#C9D4E0">+ clock, gain, position</text>
+<rect x="730" y="160" width="370" height="100" rx="14" fill="#16273D" stroke="#F2A33A" stroke-width="3"/><text x="915" y="206" fill="#F5F4EF">isac-sensor</text><text x="915" y="240" font-size="24" font-weight="400" fill="#C9D4E0">UE profile</text>
+<rect x="1200" y="20" width="464" height="240" rx="14" fill="#2E8C86"/><text x="1432" y="152" font-family="Space Grotesk, Arial, sans-serif" font-size="44" font-weight="700" fill="#FFFFFA">Morty</text>
+</g>
+<g stroke="#C9D4E0" stroke-width="4"><line x1="260" y1="70" x2="344" y2="70"/><line x1="630" y1="70" x2="714" y2="70"/><line x1="1100" y1="70" x2="1184" y2="70"/><line x1="260" y1="210" x2="344" y2="210"/><line x1="630" y1="210" x2="714" y2="210"/><line x1="1100" y1="210" x2="1184" y2="210"/></g>
+<g fill="#C9D4E0"><path d="M360 70 l-16 -10 v20 z"/><path d="M730 70 l-16 -10 v20 z"/><path d="M1200 70 l-16 -10 v20 z"/><path d="M360 210 l-16 -10 v20 z"/><path d="M730 210 l-16 -10 v20 z"/><path d="M1200 210 l-16 -10 v20 z"/></g>
+</svg>
+</div>
+<figcaption>Two sources go into the same sensing chain. A listener radio unit sends its grid through the DU tap. Ferrite sends its TRS records with its clock, gain and position. Morty adds the UE as one more bistatic link.</figcaption>
+</figure>
+
+isac-sensor processes the UE records with a UE profile. The profile undoes the timing steps of the UE. It divides each record by the direct path, which removes the gain changes and the phase of the UE clock. It skips a record when the direct path is weak. Morty then adds the UE as one more bistatic link.
+
+In the twin, a person walked past one listener radio unit and one static Ferrite UE with four antennas. This is one run, with one person:
+
+<div class="stats">
+  <div class="stat"><b>0.46 → 0.39 m</b><span>median position error, listener → listener + UE</span></div>
+  <div class="stat"><b>0.59 → 0.45 m</b><span>90th percentile position error</span></div>
+  <div class="stat"><b>0.16 → 0.12 s</b><span>time between track updates</span></div>
+</div>
+
+The velocity error (RMS) also decreased, from 0.32 m/s to 0.23 m/s. With a real 200 ppb crystal in the UE, the sensing also worked, after three fixes to the timing.
+
+A UE is an addition to the radio units, not a replacement. It knows its reference signals, but not the full transmitted grid, so it cannot use the full-grid method. Tests with moving UEs and with no line of sight are next. In a network, the UE will send its detections over its user plane.
 
 ## Controlled illumination
 
@@ -228,57 +342,86 @@ A sensing network must decide where to look, and how much capacity to give to se
 - **The sensing–communications trade-off**: more sensing resources give better detection and less throughput. Rick balances the two against the operator's priorities.
 
 <figure class="diagram">
-<svg viewBox="0 0 720 300" role="img" aria-labelledby="loop-title">
-  <title id="loop-title">The system. The O-RUs of one cell connect to the OCUDU DU over the open fronthaul. The DU sends the received IQ and the transmitted grid from the grid tap to isac-sensor. isac-sensor sends detections to Morty, which fuses and tracks. Morty sends tracks to the C2 view and TAK, and to Rick. Rick also receives the operator's regions of interest. Rick sends the rotation pattern and the TRS and CSI-RS beams to the DU.</title>
-  <defs>
-    <marker id="ah-loop" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="dg-arrow"/></marker>
-  </defs>
-  <rect class="dg-box" x="20" y="30" width="150" height="54" rx="6"/>
-  <text class="dg-t" x="95" y="53" text-anchor="middle">Operator intent</text>
-  <text class="dg-s" x="95" y="71" text-anchor="middle">regions of interest</text>
-  <rect class="dg-box key" x="220" y="30" width="170" height="54" rx="6"/>
-  <text class="dg-t" x="305" y="53" text-anchor="middle">Rick · RIC</text>
-  <text class="dg-s" x="305" y="71" text-anchor="middle">illumination control</text>
-  <rect class="dg-box" x="20" y="130" width="150" height="60" rx="6"/>
-  <text class="dg-t" x="95" y="153" text-anchor="middle">O-RUs</text>
-  <text class="dg-s" x="95" y="171" text-anchor="middle">one cell, 4 TRPs</text>
-  <text class="dg-s" x="95" y="184" text-anchor="middle">7.2x · PTP</text>
-  <rect class="dg-box" x="220" y="130" width="170" height="60" rx="6"/>
-  <text class="dg-t" x="305" y="153" text-anchor="middle">OCUDU DU</text>
-  <text class="dg-s" x="305" y="171" text-anchor="middle">multi-TRP scheduler</text>
-  <text class="dg-s" x="305" y="184" text-anchor="middle">downlink grid tap</text>
-  <rect class="dg-box key" x="440" y="130" width="120" height="60" rx="6"/>
-  <text class="dg-t" x="500" y="153" text-anchor="middle">isac-sensor</text>
-  <text class="dg-s" x="500" y="171" text-anchor="middle">range-Doppler</text>
-  <text class="dg-s" x="500" y="184" text-anchor="middle">CFAR per link</text>
-  <rect class="dg-box key" x="590" y="130" width="115" height="60" rx="6"/>
-  <text class="dg-t" x="647" y="153" text-anchor="middle">Morty</text>
-  <text class="dg-s" x="647" y="171" text-anchor="middle">fusion</text>
-  <text class="dg-s" x="647" y="184" text-anchor="middle">tracking</text>
-  <rect class="dg-box" x="590" y="236" width="115" height="44" rx="6"/>
-  <text class="dg-t" x="647" y="263" text-anchor="middle">C2 view · TAK</text>
-  <line class="dg-line" x1="170" y1="57" x2="218" y2="57" marker-end="url(#ah-loop)"/>
-  <line class="dg-line" x1="172" y1="160" x2="218" y2="160" marker-start="url(#ah-loop)" marker-end="url(#ah-loop)"/>
-  <text class="dg-s" x="195" y="152" text-anchor="middle">OFH</text>
-  <line class="dg-line" x1="390" y1="150" x2="438" y2="150" marker-end="url(#ah-loop)"/>
-  <text class="dg-s" x="414" y="143" text-anchor="middle">RX IQ</text>
-  <line class="dg-line" x1="390" y1="176" x2="438" y2="176" marker-end="url(#ah-loop)"/>
-  <text class="dg-s" x="414" y="169" text-anchor="middle">TX grid</text>
-  <line class="dg-line" x1="560" y1="160" x2="588" y2="160" marker-end="url(#ah-loop)"/>
-  <line class="dg-line" x1="647" y1="190" x2="647" y2="234" marker-end="url(#ah-loop)"/>
-  <text class="dg-s" x="655" y="216">tracks</text>
-  <path class="dg-line" d="M647 130 V57 H392" marker-end="url(#ah-loop)"/>
-  <text class="dg-s" x="520" y="50" text-anchor="middle">tracks</text>
-  <line class="dg-line" x1="305" y1="84" x2="305" y2="128" marker-end="url(#ah-loop)"/>
-  <text class="dg-s" x="313" y="104">rotation pattern</text>
-  <text class="dg-s" x="313" y="117">TRS / CSI-RS beams</text>
-  <text class="dg-s" x="500" y="225" text-anchor="middle">detections only,</text>
-  <text class="dg-s" x="500" y="238" text-anchor="middle">never raw samples</text>
+<div style="background:#0E1A2B;border-radius:10px;padding:20px">
+<svg style="width:100%;height:auto;display:block" viewBox="0 0 1664 600" role="img" aria-label="Signal flow: O-RUs connect over Open Fronthaul to the OCUDU O-DU. The DU's IQ tap feeds isac-sensor, which sends detections to Morty. Morty sends track pictures to c2-view and to c2-cot, which feeds TAK, and to Rick. Rick sends the illuminator, TRP pattern and TRS beam back to the DU. The operator's regions of interest go from C2 to Rick. A connected ferrite-ue also senses the downlink and feeds isac-sensor.">
+<g font-family="Space Grotesk, Arial, sans-serif" font-weight="600" text-anchor="middle">
+<rect x="0" y="130" width="200" height="70" rx="10" fill="#2E8C86"/><text x="100" y="176" font-size="30" fill="#FFFFFA">O-RU</text>
+<rect x="0" y="215" width="200" height="70" rx="10" fill="#2E8C86"/><text x="100" y="261" font-size="30" fill="#FFFFFA">O-RU</text>
+<rect x="0" y="300" width="200" height="70" rx="10" fill="#2E8C86"/><text x="100" y="346" font-size="30" fill="#FFFFFA">O-RU</text>
+<rect x="290" y="150" width="270" height="200" rx="14" fill="#16273D" stroke="#2C415C" stroke-width="2"/>
+<text x="425" y="228" font-size="34" fill="#F5F4EF">OCUDU</text><text x="425" y="270" font-size="34" fill="#F5F4EF">O-DU</text>
+<rect x="650" y="150" width="250" height="200" rx="14" fill="#16273D" stroke="#F2A33A" stroke-width="3"/>
+<text x="775" y="228" font-size="32" fill="#F5F4EF">isac-</text><text x="775" y="270" font-size="32" fill="#F5F4EF">sensor</text>
+<rect x="990" y="150" width="230" height="200" rx="14" fill="#2E8C86"/>
+<text x="1105" y="262" font-size="40" fill="#FFFFFA">Morty</text>
+<rect x="1330" y="120" width="334" height="110" rx="14" fill="#F5F4EF"/><text x="1497" y="188" font-size="32" fill="#0E1A2B">c2-view</text>
+<rect x="1330" y="270" width="334" height="110" rx="14" fill="#F5F4EF"/><text x="1497" y="338" font-size="32" fill="#0E1A2B">c2-cot → TAK</text>
+<rect x="990" y="450" width="230" height="110" rx="14" fill="#F2A33A"/><text x="1105" y="520" font-size="40" fill="#0E1A2B">Rick</text>
+</g>
+<g stroke="#C9D4E0" stroke-width="4" fill="none">
+<line x1="200" y1="250" x2="282" y2="250"/><line x1="560" y1="250" x2="642" y2="250"/><line x1="900" y1="250" x2="982" y2="250"/>
+<path d="M1220 230 L1322 178"/><path d="M1220 270 L1322 322"/>
+<line x1="1105" y1="350" x2="1105" y2="442"/>
+</g>
+<g fill="#C9D4E0">
+<path d="M290 250 l-16 -10 v20 z"/><path d="M650 250 l-16 -10 v20 z"/><path d="M990 250 l-16 -10 v20 z"/>
+<path d="M1330 174 l-18 -2 l9 17 z"/><path d="M1330 326 l-18 2 l9 -17 z"/>
+<path d="M1105 450 l-10 -16 h20 z"/>
+</g>
+<path d="M990 505 H425 V358" stroke="#F2A33A" stroke-width="5" fill="none"/>
+<path d="M425 350 l-12 18 h24 z" fill="#F2A33A"/>
+<path d="M1497 380 V505 H1228" stroke="#F2A33A" stroke-width="4" stroke-dasharray="12 9" fill="none"/>
+<path d="M1220 505 l16 -10 v20 z" fill="#F2A33A"/>
+<g font-family="JetBrains Mono, Courier New, monospace" font-size="24" fill="#C9D4E0" text-anchor="middle">
+<text x="245" y="110">OFH</text><text x="605" y="110">IQ tap</text><text x="945" y="110">detections</text><text x="1275" y="100">pictures</text>
+<text x="1225" y="408" text-anchor="start">track picture</text>
+</g>
+<g font-family="JetBrains Mono, Courier New, monospace" font-size="24" fill="#F2A33A">
+<text x="440" y="550">illuminator · TRP pattern · TRS beam</text>
+<text x="1290" y="550">regions</text>
+</g>
+<rect x="650" y="408" width="250" height="84" rx="14" fill="#16273D" stroke="#F2A33A" stroke-width="3" stroke-dasharray="10 7"/>
+<text x="775" y="444" text-anchor="middle" font-family="Space Grotesk, Arial, sans-serif" font-size="28" font-weight="600" fill="#F5F4EF">ferrite-ue</text>
+<text x="775" y="476" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="24" fill="#C9D4E0">UE sensor</text>
+<line x1="775" y1="408" x2="775" y2="366" stroke="#C9D4E0" stroke-width="4"/>
+<path d="M775 350 l-10 16 h20 z" fill="#C9D4E0"/>
 </svg>
-<figcaption>The closed loop. The DU gives the sensor two inputs: what the radio units received, and what the cell transmitted. Morty fuses the detections into tracks. Rick uses the tracks and the operator's regions of interest to change the illumination. The shaded boxes are new components; the DU and the radio units are OCUDU and commercial O-RUs with our changes.</figcaption>
+</div>
+<figcaption>The whole system. The DU runs one multi-TRP cell on the O-RUs, and its tap feeds isac-sensor. Ferrite is a second sensor. Morty sends the track picture to the C2 view, to TAK and to Rick. Rick sends back the illuminator, the TRP pattern and the TRS beam. The operator's regions of interest go to Rick.</figcaption>
 </figure>
 
-Today, Rick talks to the DU over ZMQ, and the sensor uses a local interface. We will move these to standard O-RAN interfaces: a dApp over E3 for the fast loop in the DU, and a RIC with an xApp over E2. The functions stay the same.
+Rick has several decision policies. Round robin is the baseline. Greedy serves each track with the illuminator that gives the smallest expected position error. The rollout planner runs Morty's own tracker on simulated measurements for each candidate schedule, and it takes 13 ms for each decision. Rollout is the default.
+
+<figure class="diagram">
+<div style="background:#0E1A2B;border-radius:10px;padding:20px">
+<svg style="width:100%;height:auto;display:block" viewBox="0 0 1664 560" role="img" aria-label="Rick's decision engine. Inputs: Morty's track picture, the policy and the operator's regions, and the DU's state. Policies: round robin, greedy, planner, rollout which is the default, and a slot for a learned model. Outputs: the owner of each burst, the TRS beam per CPI, and the search share.">
+<g font-family="Inter, Arial, sans-serif" font-size="28" font-weight="600">
+<text x="0" y="30" font-family="JetBrains Mono, Courier New, monospace" font-size="24" fill="#F2A33A" letter-spacing="3">INPUTS</text>
+<rect x="0" y="60" width="400" height="120" rx="14" fill="#2E8C86"/><text x="30" y="112" fill="#FFFFFA">track picture</text><text x="30" y="150" font-size="24" font-weight="400" fill="#FFFFFA">from Morty, per CPI</text>
+<rect x="0" y="210" width="400" height="120" rx="14" fill="#16273D" stroke="#2C415C" stroke-width="2"/><text x="30" y="262" fill="#F5F4EF">policy · regions</text><text x="30" y="300" font-size="24" font-weight="400" fill="#C9D4E0">operator intent</text>
+<rect x="0" y="360" width="400" height="120" rx="14" fill="#16273D" stroke="#2C415C" stroke-width="2"/><text x="30" y="412" fill="#F5F4EF">DU state</text><text x="30" y="450" font-size="24" font-weight="400" fill="#C9D4E0">RUs, beams, limits</text>
+<text x="560" y="30" font-family="JetBrains Mono, Courier New, monospace" font-size="24" fill="#F2A33A" letter-spacing="3">DECISION POLICY</text>
+<rect x="560" y="60" width="540" height="420" rx="18" fill="#F2A33A"/>
+<g fill="#0E1A2B" font-weight="400">
+<text x="600" y="130">round robin</text><text x="600" y="200">greedy</text><text x="600" y="270">planner</text>
+<text x="600" y="340" font-weight="700">rollout · default</text><text x="600" y="410">learned model · slot</text>
+</g>
+<text x="1260" y="30" font-family="JetBrains Mono, Courier New, monospace" font-size="24" fill="#F2A33A" letter-spacing="3">OUTPUTS</text>
+<rect x="1260" y="60" width="404" height="120" rx="14" fill="#F5F4EF"/><text x="1290" y="112" fill="#0E1A2B">burst owners</text><text x="1290" y="150" font-size="24" font-weight="400" fill="#475467">which RU illuminates</text>
+<rect x="1260" y="210" width="404" height="120" rx="14" fill="#F5F4EF"/><text x="1290" y="262" fill="#0E1A2B">TRS beam</text><text x="1290" y="300" font-size="24" font-weight="400" fill="#475467">where it points, per CPI</text>
+<rect x="1260" y="360" width="404" height="120" rx="14" fill="#F5F4EF"/><text x="1290" y="412" fill="#0E1A2B">search share</text><text x="1290" y="450" font-size="24" font-weight="400" fill="#475467">look for new targets</text>
+</g>
+<g stroke="#C9D4E0" stroke-width="4"><line x1="400" y1="120" x2="552" y2="200"/><line x1="400" y1="270" x2="552" y2="270"/><line x1="400" y1="420" x2="552" y2="340"/>
+<line x1="1100" y1="200" x2="1252" y2="120"/><line x1="1100" y1="270" x2="1252" y2="270"/><line x1="1100" y1="340" x2="1252" y2="420"/></g>
+<text x="0" y="540" font-family="Inter, Arial, sans-serif" font-size="26" fill="#C9D4E0">Rust library, no RIC dependency · adapters: DU control socket today, xApp on E2 next</text>
+</svg>
+</div>
+<figcaption>Rick reads the track picture, the operator's policy and regions, and the state of the DU. It decides which radio unit illuminates each burst, where the TRS beam points, and how much time goes to the search for new targets.</figcaption>
+</figure>
+
+We tested the policies in the twin with one person and with two people. With one person, the best schedule serves the person from one illuminator. With two people, the best schedule alternates between two illuminators. The rollout planner chose correctly in both cases. The greedy rule and a formula-based planner each chose incorrectly in one case. Thus the response of the tracker decides which schedule is best, and the rollout planner models that response. Later, a learned model can replace the scorer, but it can choose only among the schedules that the DU and the policy allow.
+
+Rick is a Rust library with no dependency on a RIC. Today, it talks to the DU over local control sockets, and the sensor uses a local interface. We will move these to standard O-RAN interfaces: a dApp over E3 for the fast loop in the DU, and a RIC with an xApp over E2. The functions stay the same.
 
 ## How we test it
 
@@ -288,7 +431,52 @@ The twin is not a simulation of the network. It runs the same OCUDU software, 5G
 
 In the twin, a UE attached to a rotating cell, received the TCI activation, registered, and kept its PDU session with no radio link failure. The twin runs in this post used band n48 at 3.6 GHz, 20 MHz of bandwidth, a TRS each 10 ms, CPIs of 160 ms and baselines of 100 m.
 
-The testbed gives the over-the-air results, such as the rotation test with the commercial phone. Over-the-air sensing with the rotation is the next step.
+The figure shows the tracking error in the twin. These runs used four radio units at the corners of a 100 m square, at 20 MHz.
+
+<figure class="diagram">
+<div style="background:#F5F4EF;border-radius:10px;padding:20px">
+<svg style="width:100%;height:auto;display:block" viewBox="0 0 1664 540" role="img" aria-label="Position error of Morty's tracks in the twin, p50 and p90 in metres. Person with 12 links and angle: 0.05 and 0.11. Walker with 1 link and angle: 0.31 and 0.45. UAV at 30 m with 12 links: 0.79 and 0.85. Car at 10 m/s with 1 link and angle: 0.96 and 1.46. Car with 12 links: 1.14 and 1.96.">
+<rect x="61" y="432" width="100" height="8" rx="6" fill="#2E8C86"/>
+<text x="111" y="418" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="700" fill="#0E1A2B">0.05</text>
+<rect x="171" y="421" width="100" height="19" rx="6" fill="#F2A33A"/>
+<text x="221" y="407" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="700" fill="#0E1A2B">0.11</text>
+<text x="166" y="484" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="600" fill="#0E1A2B">Person</text>
+<text x="166" y="520" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="24" fill="#475467">12 links + angle</text>
+<rect x="394" y="387" width="100" height="53" rx="6" fill="#2E8C86"/>
+<text x="444" y="373" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="700" fill="#0E1A2B">0.31</text>
+<rect x="504" y="364" width="100" height="76" rx="6" fill="#F2A33A"/>
+<text x="554" y="350" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="700" fill="#0E1A2B">0.45</text>
+<text x="499" y="484" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="600" fill="#0E1A2B">Walker</text>
+<text x="499" y="520" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="24" fill="#475467">1 link + angle</text>
+<rect x="727" y="306" width="100" height="134" rx="6" fill="#2E8C86"/>
+<text x="777" y="292" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="700" fill="#0E1A2B">0.79</text>
+<rect x="837" y="296" width="100" height="144" rx="6" fill="#F2A33A"/>
+<text x="887" y="282" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="700" fill="#0E1A2B">0.85</text>
+<text x="832" y="484" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="600" fill="#0E1A2B">UAV at 30 m</text>
+<text x="832" y="520" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="24" fill="#475467">12 links</text>
+<rect x="1059" y="277" width="100" height="163" rx="6" fill="#2E8C86"/>
+<text x="1109" y="263" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="700" fill="#0E1A2B">0.96</text>
+<rect x="1169" y="192" width="100" height="248" rx="6" fill="#F2A33A"/>
+<text x="1219" y="178" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="700" fill="#0E1A2B">1.46</text>
+<text x="1164" y="484" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="600" fill="#0E1A2B">Car 10 m/s</text>
+<text x="1164" y="520" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="24" fill="#475467">1 link + angle</text>
+<rect x="1392" y="246" width="100" height="194" rx="6" fill="#2E8C86"/>
+<text x="1442" y="232" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="700" fill="#0E1A2B">1.14</text>
+<rect x="1502" y="107" width="100" height="333" rx="6" fill="#F2A33A"/>
+<text x="1552" y="93" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="700" fill="#0E1A2B">1.96</text>
+<text x="1497" y="484" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="600" fill="#0E1A2B">Car</text>
+<text x="1497" y="520" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="24" fill="#475467">12 links</text>
+<line x1="0" y1="440" x2="1664" y2="440" stroke="#475467" stroke-width="2"/>
+<rect x="1180" y="10" width="28" height="28" rx="5" fill="#2E8C86"/><text x="1220" y="34" font-family="Inter, Arial, sans-serif" font-size="26" fill="#0E1A2B">p50</text>
+<rect x="1320" y="10" width="28" height="28" rx="5" fill="#F2A33A"/><text x="1360" y="34" font-family="Inter, Arial, sans-serif" font-size="26" fill="#0E1A2B">p90 · metres</text>
+</svg>
+</div>
+<figcaption>Position error of the tracks in the twin, against the ray-traced ground truth: median (p50) and 90th percentile (p90), in metres.</figcaption>
+</figure>
+
+With twelve links and a four-port receive array, the median error for a person is approximately 5 cm. With one link and an array, a walker is tracked to 31 cm. A UAV 30 m above the square is tracked to approximately 80 cm. A car is an extended target: the strongest scatterer moves on the body when the aspect changes, but the ground truth is the centre of the car. Thus the error for a car is approximately one metre.
+
+The testbed gives the over-the-air results, such as the rotation test with the commercial phone. Over the air, a Hesai OT128 lidar now gives the ground truth, so we can score the real runs in the same way. Over-the-air sensing with the rotation is the next step.
 
 ## What we give back
 
